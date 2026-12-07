@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Runtime dependency `zod` moves from `^3.23.8` to `^4.6.7`. The published
+  `config.schema.json` is now generated with Zod 4's own converter and is
+  equivalent to the previous file (key order differs, and `propertyNames` now
+  states `"type": "string"`).
+- Release note: a clean install of this CLI still resolves a Zod 3 copy through
+  the published `@atomicmemory/llmwiki` 1.1.0. Publish `@atomicmemory/llmwiki`
+  with its Zod 4 move first, then raise this package's `@atomicmemory/llmwiki`
+  floor to that release.
+
 ## 0.1.6 - 2026-09-24
 
 ### Changed

@@ -264,8 +264,8 @@ Status labels are part of the public docs contract:
 | `@atomicmemory/langgraph` | `adapters/langgraph` | published |
 | `@atomicmemory/mastra` | `adapters/mastra` | published |
 
-`@atomicmemory/vercel-ai@0.1.2` provides the root helpers on npm. AI SDK
-tools under `/tools` require the upcoming `0.2.0` release.
+`@atomicmemory/vercel-ai@0.2.0` provides the existing root helpers and the
+`/tools` entry point for AI SDK 5, 6, and 7.
 
 ### Host plugins
 

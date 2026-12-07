@@ -18,7 +18,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-langflow = ["langflow>=1.6,<2.0"]
+# The Langflow host extra is scoped to Python >=3.11.5. Langflow's HTML stack pulls
+# soupsieve, and every patched release (3.0.2 and later; advisories
+# GHSA-6655-6qjp-jx7x, GHSA-7g44-g9rc-x53w, GHSA-mmhr-3c5m-f64f) requires Python
+# >=3.11.5, so older interpreters can only resolve the affected 2.x line. The plugin
+# itself still supports Python >=3.10 without this extra.
+langflow = ["langflow>=1.6,<2.0; python_full_version >= '3.11.5'"]
 
 [project.urls]
 Repository = "https://github.com/atomicstrata/atomicmemory"

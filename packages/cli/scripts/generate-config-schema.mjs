@@ -38,9 +38,11 @@ if (!existsSync(modelPath)) {
 }
 
 // Phase 3+ behavior. Lazy-import so this script can run before zod is installed
-// during early Phase 0 setup.
-const [{ zodToJsonSchema }, modelModule] = await Promise.all([
-  import('zod-to-json-schema'),
+// during early Phase 0 setup. Zod 4 ships its own JSON Schema converter
+// (`z.toJSONSchema`); the older `zod-to-json-schema` package only understands
+// Zod 3 schemas and silently emits an empty schema for Zod 4 ones.
+const [{ z }, modelModule] = await Promise.all([
+  import('zod'),
   import(modelPath),
 ]);
 
@@ -52,10 +54,20 @@ if (!cliConfigSchema) {
   process.exit(1);
 }
 
-const generated = zodToJsonSchema(cliConfigSchema, {
-  $refStrategy: 'none',
-  target: 'jsonSchema2019-09',
+const generated = z.toJSONSchema(cliConfigSchema, {
+  target: 'draft-2020-12',
+  io: 'input',
+  reused: 'inline',
 });
+// An empty or near-empty result means the converter did not understand the
+// model (the failure mode of the Zod 3 converter on Zod 4 schemas). Fail loudly
+// instead of overwriting the published schema with it.
+if (generated.type !== 'object' || !generated.properties?.profiles) {
+  console.error(
+    'generated config schema is missing the expected "profiles" object; refusing to continue.',
+  );
+  process.exit(1);
+}
 generated.$schema = 'https://json-schema.org/draft/2020-12/schema';
 generated.$id = 'https://schemas.atomicmemory.ai/cli/config.schema.json';
 

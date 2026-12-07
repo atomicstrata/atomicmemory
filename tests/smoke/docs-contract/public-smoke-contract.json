@@ -78,8 +78,7 @@
       "coverage_label": "package_protocol",
       "publish_status": "published",
       "install_type": "npm_framework_adapter",
-      "public_install_command": "npm install @atomicmemory/vercel-ai@0.1.2 @atomicmemory/sdk",
-      "release_blocker": "The published status and install command apply to the 0.1.2 root helpers only. Packed CI tests 0.2.0 /tools. Verify a clean npm install of 0.2.0 with /tools before marking those tools available."
+      "public_install_command": "npm install @atomicmemory/vercel-ai@0.2.0"
     },
     {
       "kind": "adapter",

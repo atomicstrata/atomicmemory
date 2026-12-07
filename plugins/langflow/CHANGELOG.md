@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- **Refresh the dev lockfile to a coherent Langflow 1.13.4 host stack and scope the
+  `langflow` extra to Python >=3.11.5.** `langflow`, `langflow-base` and `lfx` all
+  resolve to 1.13.4. The patched `soupsieve` releases require Python >=3.11.5, so the
+  extra no longer resolves on older interpreters. The plugin itself still supports
+  Python >=3.10 without the extra. This lock does not upgrade existing Langflow
+  installations.
+
 - **Stop blanket-stamping `content_class="summary"` on Store Message.** Extraction
   persists the *raw* transcript in `episodes.content` (not a derived summary), so
   labeling every message "summary" mislabeled raw content as safe. The bridge now

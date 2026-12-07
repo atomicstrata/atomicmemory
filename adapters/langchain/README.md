@@ -19,6 +19,8 @@ pnpm add @atomicmemory/langchain @atomicmemory/sdk @langchain/core zod
 
 `@langchain/core` and `zod` are declared as peerDependencies so you can pin them at the version your LangChain graph already uses.
 
+**Zod compatibility.** CI packs the adapter into a clean consumer and runs the tools against `@langchain/core` 0.3.80 with Zod 3.23.0, 3.25.76, 4.0.0 and 4.6.7. With Zod 3 the schema sent to the model keeps the `query` minimum length, the `limit` range and the field descriptions. With Zod 4, `@langchain/core` 0.3 sends only the bare types (`limit` as a plain number, no descriptions or limits). The tools still enforce the same rules when they run: an empty `query`, a `limit` above 50 and a fractional `limit` are rejected.
+
 ## Quick start — agent tools
 
 ```ts
