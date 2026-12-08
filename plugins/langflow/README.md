@@ -13,10 +13,16 @@ They appear in the Langflow component sidebar under the **atomicmemory** categor
 
 ## Requirements & compatibility
 
-- Python ≥ 3.10, `atomicmemory >= 1.0.1`, `langchain-core`.
+- The plugin itself: Python ≥ 3.10, `atomicmemory >= 1.0.1`, `langchain-core`.
 - **Langflow is the host** and must be installed in the same environment.
   Tested with Langflow `>=1.6,<2.0` (the components import a few `lfx` internals;
   see the loader smoke test). Newer Langflow majors may move these symbols.
+- The optional `langflow` extra (`pip install "atomicmemory-langflow[langflow]"`)
+  is scoped to **Python ≥ 3.11.5**. Langflow's HTML stack pulls `soupsieve`, and
+  every patched release needs Python ≥ 3.11.5, so older interpreters can only
+  resolve the affected 2.x line. On Python 3.10 or 3.11.0–3.11.4 the extra installs
+  nothing: use Python ≥ 3.11.5 for the host, or install and patch Langflow yourself.
+  The committed `uv.lock` is verified on Python 3.11.5 (the floor) and 3.12.
 - A running **AtomicMemory Core** (default `http://localhost:17350`). Core needs
   an LLM/embeddings key for ingest extraction.
 
