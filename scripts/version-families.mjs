@@ -45,12 +45,14 @@ export const families = {
     jsonPathTarget("plugins/cursor/package.json", ["version"]),
   ],
   adapter: [
-    jsonPathTarget("adapters/langchain/package.json", ["version"]),
     jsonPathTarget("adapters/langgraph/package.json", ["version"]),
     jsonPathTarget("adapters/mastra/package.json", ["version"]),
     jsonPathTarget("adapters/openai-agents/package.json", ["version"]),
   ],
-  // Follow AI SDK and Node compatibility without forcing unrelated adapter bumps.
+  // Follow framework compatibility without forcing unrelated adapter bumps.
+  langchain: [
+    jsonPathTarget("adapters/langchain/package.json", ["version"]),
+  ],
   "vercel-ai": [
     jsonPathTarget("adapters/vercel-ai/package.json", ["version"]),
   ],

@@ -1,4 +1,5 @@
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -11,6 +12,10 @@
     },
     "profiles": {
       "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
       "additionalProperties": {
         "type": "object",
         "properties": {
@@ -76,9 +81,6 @@
           "trustSurface"
         ],
         "additionalProperties": false
-      },
-      "propertyNames": {
-        "minLength": 1
       }
     }
   },
@@ -88,6 +90,5 @@
     "profiles"
   ],
   "additionalProperties": false,
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.atomicmemory.ai/cli/config.schema.json"
 }

@@ -143,7 +143,8 @@ const TOOL_DEFINITIONS = [
           additionalProperties: false,
           properties: SCOPE_PROPS,
         },
-        tokenBudget: { type: 'integer', minimum: 1 },
+        // Zod 4 `.int()` only accepts safe integers; advertise the same bound.
+        tokenBudget: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
         sourceSite: {
           type: 'string',
           minLength: 1,

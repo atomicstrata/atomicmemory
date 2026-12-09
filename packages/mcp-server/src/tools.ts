@@ -31,10 +31,10 @@ const ScopeArg = z
   .strict();
 
 const JsonValue: z.ZodType<unknown> = z.lazy(() =>
-  z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(JsonValue), z.record(JsonValue)]),
+  z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(JsonValue), z.record(z.string(), JsonValue)]),
 );
 
-const MetadataArg = z.record(JsonValue);
+const MetadataArg = z.record(z.string(), JsonValue);
 
 const ProvenanceArg = z
   .object({

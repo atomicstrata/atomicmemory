@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Changed
+
+- **Breaking for schema consumers.** Runtime dependency `zod` moves from
+  `^3.23.0` to `^4.6.7`. The exported `SearchArgsSchema`, `IngestArgsSchema`,
+  and `PackageArgsSchema` are now Zod 4 schemas, so their concrete API and
+  inferred types change. Code that extends them, combines them with Zod 3
+  schemas, or infers types from them must move to Zod 4.
+- Tool calls sent as JSON are accepted and rejected as before, with one
+  tightening: `tokenBudget` now rejects integers above `Number.MAX_SAFE_INTEGER`,
+  because Zod 4 limits `.int()` to safe integers. The `memory_package` tool
+  schema advertised by `tools/list` now states that maximum.
+
 ## 0.1.6 - 2026-09-24
 
 ### Added

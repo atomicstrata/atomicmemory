@@ -70,6 +70,8 @@ defaults:
 env:
   IMAGE_NAME: ghcr.io/atomicstrata/atomicmemory-core-internal
   DEFAULT_PLATFORMS: linux/amd64,linux/arm64
+  # Match the CPU-only Core smoke lane; do not fetch optional CUDA binaries.
+  ONNXRUNTIME_NODE_INSTALL_CUDA: "skip"
 
 jobs:
   publish:
@@ -204,6 +206,7 @@ jobs:
             docker buildx build \
               --platform "${platform}" \
               --file packages/core/Dockerfile \
+              --build-arg "ONNXRUNTIME_NODE_INSTALL_CUDA=${ONNXRUNTIME_NODE_INSTALL_CUDA}" \
               --load \
               --tag "${IMAGE_NAME}:${verify_suffix}" \
               .
@@ -234,6 +237,7 @@ jobs:
           docker buildx build \
             --platform "${PLATFORMS}" \
             --file packages/core/Dockerfile \
+            --build-arg "ONNXRUNTIME_NODE_INSTALL_CUDA=${ONNXRUNTIME_NODE_INSTALL_CUDA}" \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GIT_SHA}" \
             --label "org.opencontainers.image.version=${CORE_VERSION}" \

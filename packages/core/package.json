@@ -100,9 +100,9 @@
     "pg": "^8.18.0",
     "pgvector": "^0.2.0",
     "tsx": "^4.21.0",
-    "undici": "^7.30.0",
+    "undici": "^7.30.2",
     "viem": "^2.48.11",
-    "zod": "^4.3.6"
+    "zod": "^4.6.7"
   },
   "optionalDependencies": {
     "@helia/unixfs": "^7.0.4",
