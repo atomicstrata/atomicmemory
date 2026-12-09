@@ -25,6 +25,10 @@ Each row declares:
 commands. Codex and Cursor plugin rows remain `coming_soon` and are not
 required for public release until host marketplace validation is complete.
 
+The LangChain install row pins the published `0.1.2` package and its Core 0.3
+host. The LangChain 1.x quickstart is covered separately by the packed `0.2.0`
+candidate check until that version is published.
+
 ## Validation
 
 Run the public contract check from this package:

@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import { existsSync } from "node:fs";
 import { packageJsonFiles, readJson, listRepoFiles } from "./lib/repo-files.mjs";
 
-const FALLOW_VERSION = "2.75.0";
+const FALLOW_VERSION = "3.49.0";
 const REQUIRED_CODE_HEALTH = new Set(["packages/core", "packages/sdk", "packages/llmwiki"]);
 const REQUIRED_SCRIPT_MARKERS = new Map([
   ["packages/core", ["fallow", "--fail-on-issues"]],

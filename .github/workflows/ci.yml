@@ -142,6 +142,51 @@ jobs:
           ZOD_VERSION: ${{ matrix.zod }}
         run: pnpm --filter @atomicmemory/vercel-ai smoke:packed
 
+  adapter-zod-compatibility:
+    name: ${{ matrix.adapter }} adapter${{ matrix.host && format(' {0}', matrix.host) || '' }} / ${{ matrix.zod && format('Zod {0}', matrix.zod) || 'no direct Zod dependency' }} packed consumer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { adapter: langchain, zod: "3.23.0" }
+          - { adapter: langchain, zod: "3.25.76" }
+          - { adapter: langchain, zod: "4.0.0" }
+          - { adapter: langchain, zod: "4.6.7" }
+          - { adapter: langchain, host: "0.3.0", zod: "3.25.76" }
+          - { adapter: langchain, host: "0.3.0", zod: "4.0.0" }
+          - { adapter: langchain, host: "1.0.0", zod: "3.25.76" }
+          - { adapter: langchain, host: "1.0.0", zod: "4.0.0" }
+          - { adapter: langchain, host: "1.5.2", zod: "3.23.0" }
+          - { adapter: langchain, host: "1.5.2", zod: "4.6.7" }
+          - { adapter: langchain, host: "1.5.2", langchain: "1.6.10" }
+          - { adapter: mastra, zod: "3.25.28" }
+          - { adapter: mastra, zod: "3.25.76" }
+          - { adapter: mastra, zod: "4.0.0" }
+          - { adapter: mastra, zod: "4.6.7" }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Setup pnpm
+        run: |
+          corepack enable
+          corepack prepare "pnpm@${PNPM_VERSION}" --activate
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build the adapter and SDK
+        run: pnpm exec turbo run build --filter=@atomicmemory/${{ matrix.adapter }}...
+      - name: Verify the packed adapter with this Zod version
+        env:
+          ZOD_VERSION: ${{ matrix.zod }}
+          HOST_VERSION: ${{ matrix.host }}
+          LANGCHAIN_VERSION: ${{ matrix.langchain }}
+        run: node scripts/ci/verify-adapter-zod-consumer.mjs ${{ matrix.adapter }}
+
   affected-build-test:
     name: affected-build-test (node ${{ matrix.node-version }})
     runs-on: ubuntu-24.04
@@ -149,7 +194,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ["22", "24"]
+        node-version: ["22.20.0", "22", "24"]
     steps:
       - name: Checkout
         uses: actions/checkout@v4

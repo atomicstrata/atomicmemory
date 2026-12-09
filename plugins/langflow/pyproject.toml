@@ -18,7 +18,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-langflow = ["langflow>=1.6,<2.0"]
+# Soup Sieve 4.0.0 fixes GHSA-mmhr-3c5m-f64f and includes the earlier fixes
+# for GHSA-6655-6qjp-jx7x and GHSA-7g44-g9rc-x53w. Patched releases
+# require Python >=3.11.5; the standalone plugin still supports Python >=3.10.
+langflow = [
+    "langflow>=1.6,<2.0; python_full_version >= '3.11.5'",
+    "soupsieve>=4.0.0; python_full_version >= '3.11.5'",
+]
 
 [project.urls]
 Repository = "https://github.com/atomicstrata/atomicmemory"

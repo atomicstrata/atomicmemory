@@ -17,7 +17,7 @@ expectations, and gating checks for changes to this repository.
 
 ## Development workflow
 
-We use pnpm workspaces and Turborepo. Node 20.10+ and pnpm 9.15+ are required;
+We use pnpm workspaces and Turborepo. Node 22.20.0+ and pnpm 9.15+ are required;
 both are pinned in the root `package.json`.
 
 ```bash
