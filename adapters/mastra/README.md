@@ -17,6 +17,8 @@ pnpm add @atomicmemory/mastra @atomicmemory/sdk @mastra/core zod
 
 `@mastra/core` and `zod` are declared as peerDependencies so you pin compatible versions alongside the rest of your Mastra app.
 
+**Zod compatibility.** The supported range is `^3.25.28 || ^4.0.0`. CI packs the adapter into a clean consumer and runs the tools against `@mastra/core` 1.35.0 with Zod 3.25.28, 3.25.76, 4.0.0 and 4.6.7, checking the schema sent to the model and the tool results. Earlier Zod 3 releases fail: Zod 3.25.0 and the 3.23 line do not ship the `zod/v3` entry that `@mastra/core` needs. Every `@mastra/core` 1.x release already declares `zod ^3.25.0 || ^4.0.0`.
+
 ## Quick start — agent tools
 
 ```ts

@@ -6,12 +6,8 @@ automatically retrieve before every turn or save every response.
 
 ## Install
 
-The `/tools` quickstart requires `0.2.0` or later and Node.js 22+. Check the
-[published versions on npm](https://www.npmjs.com/package/@atomicmemory/vercel-ai?activeTab=versions)
-before running the install command. `0.1.2` includes the existing root helpers
-but does not export `/tools`.
-
-Once `0.2.0` is available, add it to an existing AI SDK 5, 6, or 7 app:
+The `/tools` quickstart requires `0.2.0` or later and Node.js 22+. Add the
+adapter to an existing AI SDK 5, 6, or 7 app:
 
 ```bash
 pnpm add @atomicmemory/vercel-ai@^0.2.0

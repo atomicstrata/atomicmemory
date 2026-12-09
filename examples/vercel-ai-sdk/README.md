@@ -7,7 +7,7 @@ version `0.2.0` first.
 
 The framework integration lives in `adapters/vercel-ai`. Contributors maintaining
 that adapter also maintain this example. Its build, typecheck, lint, and test scripts
-run in the repository's affected CI lane on Node 22 and 24.
+run in the repository's affected CI lane on Node 22.20.0, 22 and 24.
 
 ## Run the offline example
 
@@ -99,8 +99,9 @@ negative tests run in the same CI lane as the offline example.
 ## Compatibility
 
 The example pins AI SDK `7.0.181` and its OpenAI provider `4.0.123`. It uses Zod
-3.25.76 to match the adapter's development peers and keep ordinary workspace links.
-The adapter also supports AI SDK 5 and 6 and Zod `^4.1.8`.
+4.6.7 to match the adapter's development peers and keep ordinary workspace links.
+The adapter also supports AI SDK 5 and 6 and Zod `^3.25.76 || ^4.1.8`; CI checks
+Zod 3.25.76, 4.1.8, and 4.6.7.
 
 The AtomicMemory packages require Node 22 or later. The offline tests pass on Node 22.23.3 and
 24.21.0. This is separate from live-service verification. Do not infer Edge support

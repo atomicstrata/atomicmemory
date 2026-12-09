@@ -36,11 +36,15 @@ test('search tool returns a fixed no-memories sentinel on miss', async () => {
 });
 
 test('search tool binds scope at factory time (agent cannot rebind)', async () => {
-  const { client, searchCalls } = makeFakeClient();
+  const { client, searchCalls, ingestCalls } = makeFakeClient();
   const fixedScope = { user: 'pip', namespace: 'demo' };
-  const { searchTool } = createMemoryTools(client, { scope: fixedScope });
-  await searchTool.invoke({ query: 'q' });
-  assert.deepEqual(searchCalls[0]?.scope, fixedScope);
+  const { searchTool, ingestTool } = createMemoryTools(client, { scope: fixedScope });
+  fixedScope.user = 'changed-by-caller';
+  await searchTool.invoke({ query: 'q', scope: { user: 'changed-by-model' } });
+  await ingestTool.invoke({ content: 'fact', scope: { user: 'changed-by-model' } });
+  const expected = { user: 'pip', namespace: 'demo' };
+  assert.deepEqual(searchCalls[0]?.scope, expected);
+  assert.deepEqual(ingestCalls[0]?.scope, expected);
 });
 
 test('search tool prefers caller limit over factory defaultLimit', async () => {

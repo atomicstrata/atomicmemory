@@ -9,15 +9,13 @@
  *         - `memory_ingest` - argument `{ content }`, persists
  *           a single piece of text under the configured scope.
  *
- *       The factory imports `@langchain/core/tools` and `zod`,
- *       both declared as peerDependencies so consumers can pin
- *       compatible versions alongside the rest of their
- *       LangChain graph. Scope is fixed at factory time -
- *       agents cannot rebind to other users.
+ *       The factory uses the application's `@langchain/core` peer.
+ *       Scope is fixed at factory time; the agent cannot change it.
  */
 
 import { tool, type DynamicStructuredTool } from '@langchain/core/tools';
-import { z } from 'zod';
+// Core 0.3 needs Zod 3-shaped schemas to send argument constraints to models.
+import { z } from 'zod/v3';
 import type {
   MemoryClient,
   Scope,
@@ -38,6 +36,9 @@ export interface MemoryTools {
   searchTool: DynamicStructuredTool;
   ingestTool: DynamicStructuredTool;
 }
+
+/** Operations required from an initialized AtomicMemory client. */
+export type MemoryToolsClient = Pick<MemoryClient, 'search' | 'ingest'>;
 
 const SearchSchema = z.object({
   query: z.string().min(1).describe('Natural-language query for relevant prior memory.'),
@@ -60,7 +61,7 @@ const IngestSchema = z.object({
 const NO_MEMORIES_MESSAGE = 'no relevant memories found';
 
 function buildSearchTool(
-  client: MemoryClient,
+  client: MemoryToolsClient,
   opts: CreateMemoryToolsOptions,
 ): DynamicStructuredTool {
   return tool(
@@ -86,7 +87,7 @@ function buildSearchTool(
 }
 
 function buildIngestTool(
-  client: MemoryClient,
+  client: MemoryToolsClient,
   opts: CreateMemoryToolsOptions,
 ): DynamicStructuredTool {
   return tool(
@@ -112,11 +113,12 @@ function buildIngestTool(
 }
 
 export function createMemoryTools(
-  client: MemoryClient,
+  client: MemoryToolsClient,
   opts: CreateMemoryToolsOptions,
 ): MemoryTools {
+  const settings = { ...opts, scope: { ...opts.scope } };
   return {
-    searchTool: buildSearchTool(client, opts),
-    ingestTool: buildIngestTool(client, opts),
+    searchTool: buildSearchTool(client, settings),
+    ingestTool: buildIngestTool(client, settings),
   };
 }
