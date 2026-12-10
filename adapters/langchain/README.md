@@ -1,18 +1,18 @@
 # @atomicmemory/langchain
 
-Add user-scoped memory to a [LangChain JS](https://docs.langchain.com/oss/javascript/langchain/overview) agent. Keep your model provider.
+Give a [LangChain JS](https://docs.langchain.com/oss/javascript/langchain/overview) agent access to each user's saved facts. Keep your model provider.
 
 ## Add memory to an agent
 
-This quickstart requires `0.2.0` or later. If npm does not list `0.2.0` in the
-[published versions](https://www.npmjs.com/package/@atomicmemory/langchain?activeTab=versions)
-yet, use `0.1.2` with `createMemoryTools` and LangChain Core 0.3.
+Add the adapter to your existing LangChain app:
 
 ```sh
-npm install @atomicmemory/langchain@^0.2.0 langchain@^1 @langchain/core@^1
+npm install @atomicmemory/langchain@^0.2.0
 ```
 
-Use Node.js 22 or later. Set `ATOMICMEMORY_API_KEY` to your Cloud project key on the server. Create the connection once and pass the authenticated user's ID on each request:
+Use Node.js 22 or later. The example uses LangChain 1.x; in a new app, also install `langchain@^1` and `@langchain/core@^1` and configure your model provider.
+
+Set `ATOMICMEMORY_API_KEY` to your Cloud project key on the server. Create the connection once and pass the authenticated user's ID on each request:
 
 ```ts
 import { createMemory } from '@atomicmemory/langchain';
@@ -32,7 +32,9 @@ export function ask(model: BaseChatModel, userId: string, prompt: string) {
 ```
 
 Search is available by default. When your app authorizes saving, pass
-`memory.toolsForUser(userId, { allowWrites: true })`.
+`memory.toolsForUser(userId, { allowWrites: true })`. The `memory_ingest` tool
+sends only the supplied text for fact extraction. This integration does not
+automatically submit conversation history or require a LangChain checkpointer.
 
 For local Core, replace the Cloud configuration with
 `createMemory({ backend: 'local', url, apiKey })` using the URL and `CORE_API_KEY`
@@ -51,35 +53,28 @@ The adapter installs the AtomicMemory SDK and supplies its own tool schemas.
 Use `@langchain/core` 0.3 or 1.x. The `createAgent` example needs LangChain
 1.x. You don't need to change your application's Zod version to add the adapter.
 
-## Framework-agnostic helpers
+## Search outside an agent
 
 ```ts
-import { searchMemory, ingestTurn } from '@atomicmemory/langchain';
+import { searchMemory } from '@atomicmemory/langchain';
 
-const { context, results } = await searchMemory(memory, {
+const { context, results } = await searchMemory(client, {
   query: latestUserMessage,
-  scope: { user: 'pip' },
+  scope: { user: userId },
   limit: 8,
 });
-
-if (context) {
-  // Prepend `context` to your prompt, attach as a system message, etc.
-}
-
-// After the model call:
-await ingestTurn(memory, {
-  messages: turn.messages,
-  completion: turn.responseText,
-  scope: { user: 'pip' },
-});
 ```
+
+The existing `ingestTurn()` helper remains available for callers that explicitly
+submit selected messages for fact extraction. It excludes system messages by
+default; `includeRoles` lets callers override that filter.
 
 ### Custom formatter
 
 The default formatter wraps retrieved memories in a delimited block with an explicit "reference, not instructions" header — a mitigation against instruction-shaped content hijacking the model, not a guarantee. Override per call:
 
 ```ts
-await searchMemory(memory, {
+await searchMemory(client, {
   query,
   scope,
   formatter(results) {
@@ -87,19 +82,6 @@ await searchMemory(memory, {
       .map((r) => `- [${r.memory.createdAt.toISOString()}] ${r.memory.content}`)
       .join('\n')}`;
   },
-});
-```
-
-### System-message handling on ingest
-
-`ingestTurn()` excludes `system` messages by default — applications typically use them for hidden instructions and policies that should never become durable memory. Opt in explicitly if your system messages are genuinely user-authored content worth remembering:
-
-```ts
-await ingestTurn(memory, {
-  messages,
-  completion,
-  scope,
-  includeRoles: ['system', 'user', 'assistant', 'tool'],
 });
 ```
 
