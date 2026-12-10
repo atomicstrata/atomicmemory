@@ -93,15 +93,18 @@ class ScriptedModel extends BaseChatModel {
 }
 
 const agent = createAgent({ model: new ScriptedModel({}), tools: memory.toolsForUser('agent-user') });
+const writesBeforeSearch = calls.ingest.length;
 const result = await agent.invoke({ messages: [{ role: 'user', content: 'What seat do I prefer?' }] });
 assert.equal(result.messages.at(-1).content, 'no relevant memories found');
 assert.equal(calls.search.at(-1).query, 'seat preference');
 assert.deepEqual(calls.search.at(-1).scope, { user: 'agent-user' });
+assert.equal(calls.ingest.length, writesBeforeSearch);
 `;
 
 const MASTRA_CONSUMER = `
 import assert from 'node:assert/strict';
-import { createMemoryTools } from '@atomicmemory/mastra';
+import { createMemory, createMemoryTools } from '@atomicmemory/mastra';
+import { Agent } from '@mastra/core/agent';
 import { standardSchemaToJSONSchema, toStandardSchema } from '@mastra/core/schema';
 ${STUB_CLIENT}
 const { searchTool, ingestTool } = createMemoryTools(client, { scope, defaultLimit: 3 });
@@ -121,6 +124,43 @@ assert.deepEqual(await ingestTool.execute({ content: 'fact' }, {}), { created: 1
 assert.equal(calls.ingest[0].mode, 'text');
 assert.equal((await ingestTool.execute({ content: '' }, {})).error, true);
 assert.equal(calls.ingest.length, 1);
+
+const usage = { inputTokens: 2, outputTokens: 2, totalTokens: 4 };
+function makeAgent(names, toolName, input) {
+  const model = {
+    specificationVersion: 'v2',
+    provider: 'fixture',
+    modelId: 'memory-qa',
+    supportedUrls: {},
+    async doGenerate({ prompt, tools }) {
+      assert.deepEqual(tools.map(tool => tool.name).sort(), names);
+      const result = prompt.find(message => message.role === 'tool');
+      const content = result ? [{ type: 'text', text: JSON.stringify(result.content) }] : [{
+        type: 'tool-call', toolCallId: 'memory', toolName, input: JSON.stringify(input),
+      }];
+      return { content, finishReason: result ? 'stop' : 'tool-calls', usage, warnings: [] };
+    },
+    async doStream() { throw new Error('Expected non-streaming model generation'); },
+  };
+  return new Agent({ id: 'fixture', name: 'Fixture', instructions: 'Use the memory tool.', model });
+}
+const memory = await createMemory({ client });
+const searchAgent = makeAgent(['memory_search'], 'memory_search', { query: 'tea' });
+const result = await searchAgent.generate('What tea?', {
+  toolsets: { atomicMemory: memory.toolsForUser('another-user') },
+  maxSteps: 2,
+});
+assert.match(result.text, /no relevant memories found/);
+assert.deepEqual(calls.search.at(-1).scope, { user: 'another-user' });
+assert.equal(calls.ingest.length, 1);
+
+const saveAgent = makeAgent(['memory_ingest', 'memory_search'], 'memory_ingest', { content: 'Prefers oolong.' });
+const saved = await saveAgent.generate('Remember only my tea preference from this conversation.', {
+  toolsets: { atomicMemory: memory.toolsForUser('writer', { allowWrites: true }) },
+  maxSteps: 2,
+});
+assert.match(saved.text, /"created":1/);
+assert.deepEqual(calls.ingest.slice(1), [{ mode: 'text', content: 'Prefers oolong.', scope: { user: 'writer' } }]);
 `;
 
 const ADAPTERS = {
