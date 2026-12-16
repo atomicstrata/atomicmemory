@@ -1,9 +1,10 @@
-//! One durable, install-scoped first-memory envelope. Never enrich on replay.
+//! One durable first-memory envelope. Never enrich on replay.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::{ActivationContext, CaptureBody, Ordering, PENDING_CAPTURES, REQUEST_TIMEOUT};
+mod identity;
 mod store;
 use store::{DeliveryState, Store, update_state};
 
@@ -28,8 +29,8 @@ pub(crate) struct Pending {
 }
 
 fn scoped_properties(context: &ActivationContext) -> serde_json::Map<String, serde_json::Value> {
-    // This event describes an install, not a person. No email hash, subject or
-    // identity derived from a later login is retained or added on replay.
+    // Properties stay free of email and subject. A Clerk subject known at
+    // reservation is the capture distinct id only, and replay does not add one.
     super::context_props(None, context.project_id.as_deref(), context.mode, None)
 }
 
@@ -62,6 +63,7 @@ fn reserve_fenced(
     destination: &str,
     scope: &str,
     properties: serde_json::Map<String, serde_json::Value>,
+    person_id: Option<&str>,
 ) -> Option<Pending> {
     if cfg.telemetry_consent_generation != generation.0 {
         // An actual successful milestone completed across a revocation. Never
@@ -69,7 +71,7 @@ fn reserve_fenced(
         suppress_occurred(cfg);
         return None;
     }
-    reserve(cfg, destination, scope, properties)
+    reserve(cfg, destination, scope, properties, person_id)
 }
 
 fn reserve(
@@ -77,6 +79,7 @@ fn reserve(
     destination: &str,
     scope: &str,
     properties: serde_json::Map<String, serde_json::Value>,
+    person_id: Option<&str>,
 ) -> Option<Pending> {
     if cfg.telemetry_first_real_memory_sent == Some(true) {
         return None;
@@ -93,10 +96,7 @@ fn reserve(
         Some(_) => return None,
         None => {}
     }
-    let distinct_id = cfg
-        .telemetry_distinct_id
-        .get_or_insert_with(|| format!("cli_{}", uuid::Uuid::now_v7()))
-        .clone();
+    let distinct_id = envelope_distinct_id(cfg, person_id);
     let pending = Pending {
         uuid: uuid::Uuid::now_v7().to_string(),
         timestamp: super::occurrence_timestamp()?,
@@ -107,6 +107,17 @@ fn reserve(
     };
     cfg.telemetry_first_memory = Some(FirstMemoryState::Pending(pending.clone()));
     Some(pending)
+}
+
+/// Clerk subject known when the envelope is first reserved; otherwise the
+/// install id. An id already stored on a pending envelope is left unchanged.
+fn envelope_distinct_id(cfg: &mut DeliveryState, person_id: Option<&str>) -> String {
+    if let Some(id) = person_id.map(str::trim).filter(|id| !id.is_empty()) {
+        return id.to_string();
+    }
+    cfg.telemetry_distinct_id
+        .get_or_insert_with(|| format!("cli_{}", uuid::Uuid::now_v7()))
+        .clone()
 }
 
 fn pending_matches(cfg: &DeliveryState, uuid: &str) -> bool {
@@ -203,15 +214,19 @@ pub(super) fn capture(
     let Some(generation) = generation else {
         return;
     };
-    let Some(api_key) = super::posthog_api_key() else {
-        return;
-    };
     let host = std::env::var("AM_POSTHOG_HOST")
         .or_else(|_| std::env::var("NEXT_PUBLIC_POSTHOG_HOST"))
         .unwrap_or_else(|_| super::DEFAULT_POSTHOG_HOST.to_string());
+    let Some(api_key) =
+        super::posthog_api_key().or_else(|| super::release_project::first_memory_key(&host))
+    else {
+        return;
+    };
     let url = format!("{}/capture/", host.trim_end_matches('/'));
     let destination = hex::encode(Sha256::digest(format!("{url}\0{api_key}")));
     let install_id = super::distinct_id();
+    // Known only from a session bound to this profile. No `$identify` / `$set`.
+    let person_id = identity::clerk_user_id(profile);
     let Ok(Some(pending)) = update_state(|cfg| {
         cfg.telemetry_distinct_id.get_or_insert(install_id);
         let salt = cfg
@@ -224,6 +239,7 @@ pub(super) fn capture(
             &destination,
             &scope,
             scoped_properties(context),
+            person_id.as_deref(),
         ))
     }) else {
         return;
@@ -305,14 +321,14 @@ mod tests {
         store
             .update(|cfg| {
                 cfg.scope_salt = Some("private-install-salt".into());
-                reserve(cfg, "d", "old-unsalted-scope", props("p"));
+                reserve(cfg, "d", "old-unsalted-scope", props("p"), None);
                 Ok(())
             })
             .unwrap();
         store
             .update(|cfg| {
                 assert_eq!(cfg.scope_salt.as_deref(), Some("private-install-salt"));
-                assert!(reserve(cfg, "d", "new-salted-scope", props("p")).is_none());
+                assert!(reserve(cfg, "d", "new-salted-scope", props("p"), None).is_none());
                 Ok(())
             })
             .unwrap();
@@ -329,10 +345,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::at(dir.path().join("config.toml"));
         let first = store
-            .update(|cfg| Ok(reserve(cfg, "destination", "scope", props("p1")).unwrap()))
+            .update(|cfg| Ok(reserve(cfg, "destination", "scope", props("p1"), None).unwrap()))
             .unwrap();
         let restored = Store::at(store.path().to_path_buf())
-            .update(|cfg| Ok(reserve(cfg, "destination", "scope", props("p1")).unwrap()))
+            .update(|cfg| Ok(reserve(cfg, "destination", "scope", props("p1"), None).unwrap()))
             .unwrap();
         assert_eq!(
             serde_json::to_value(first).unwrap(),
@@ -345,14 +361,14 @@ mod tests {
     #[test]
     fn suppression_fences_late_ack_and_reenable() {
         let mut cfg = DeliveryState::default();
-        let pending = reserve(&mut cfg, "d", "scope", props("p")).unwrap();
+        let pending = reserve(&mut cfg, "d", "scope", props("p"), None).unwrap();
         revoke(&mut cfg);
         accept(&mut cfg, &pending.uuid);
         assert!(matches!(
             cfg.telemetry_first_memory,
             Some(FirstMemoryState::Suppressed)
         ));
-        assert!(reserve(&mut cfg, "d", "scope", props("p")).is_none());
+        assert!(reserve(&mut cfg, "d", "scope", props("p"), None).is_none());
         assert_ne!(cfg.telemetry_first_real_memory_sent, Some(true));
     }
     #[test]
@@ -361,7 +377,7 @@ mod tests {
         let stale = ConsentGeneration(cfg.telemetry_consent_generation.clone());
         revoke(&mut cfg);
         assert!(cfg.telemetry_first_memory.is_none());
-        assert!(reserve_fenced(&mut cfg, &stale, "d", "scope", props("p")).is_none());
+        assert!(reserve_fenced(&mut cfg, &stale, "d", "scope", props("p"), None).is_none());
         assert!(matches!(
             cfg.telemetry_first_memory,
             Some(FirstMemoryState::Suppressed)
@@ -376,7 +392,7 @@ mod tests {
         let inflight = ConsentGeneration(cfg.telemetry_consent_generation.clone());
         revoke(&mut cfg);
         assert!(cfg.telemetry_first_memory.is_none());
-        assert!(reserve_fenced(&mut cfg, &inflight, "d", "scope", props("p")).is_none());
+        assert!(reserve_fenced(&mut cfg, &inflight, "d", "scope", props("p"), None).is_none());
         assert!(matches!(
             cfg.telemetry_first_memory,
             Some(FirstMemoryState::Suppressed)
@@ -388,7 +404,7 @@ mod tests {
         let mut cfg = DeliveryState::default();
         revoke(&mut cfg);
         let future = ConsentGeneration(cfg.telemetry_consent_generation.clone());
-        assert!(reserve_fenced(&mut cfg, &future, "d", "scope", props("p")).is_some());
+        assert!(reserve_fenced(&mut cfg, &future, "d", "scope", props("p"), None).is_some());
     }
 
     #[test]
@@ -397,15 +413,15 @@ mod tests {
         revoke(&mut cfg);
         suppress_occurred(&mut cfg);
         let future = ConsentGeneration(cfg.telemetry_consent_generation.clone());
-        assert!(reserve_fenced(&mut cfg, &future, "d", "scope", props("p")).is_none());
+        assert!(reserve_fenced(&mut cfg, &future, "d", "scope", props("p"), None).is_none());
     }
 
     #[test]
     fn destination_and_project_change_never_replay() {
         for (destination, project) in [("other", "p"), ("d", "other")] {
             let mut cfg = DeliveryState::default();
-            reserve(&mut cfg, "d", "scope", props("p")).unwrap();
-            assert!(reserve(&mut cfg, destination, "scope", props(project)).is_none());
+            reserve(&mut cfg, "d", "scope", props("p"), None).unwrap();
+            assert!(reserve(&mut cfg, destination, "scope", props(project), None).is_none());
             assert!(matches!(
                 cfg.telemetry_first_memory,
                 Some(FirstMemoryState::Suppressed)
@@ -415,8 +431,8 @@ mod tests {
     #[test]
     fn profile_or_credentials_scope_change_suppresses_original() {
         let mut cfg = DeliveryState::default();
-        reserve(&mut cfg, "d", "old-scope", props("p")).unwrap();
-        assert!(reserve(&mut cfg, "d", "new-scope", props("p")).is_none());
+        reserve(&mut cfg, "d", "old-scope", props("p"), None).unwrap();
+        assert!(reserve(&mut cfg, "d", "new-scope", props("p"), None).is_none());
         assert!(matches!(
             cfg.telemetry_first_memory,
             Some(FirstMemoryState::Suppressed)
@@ -429,14 +445,40 @@ mod tests {
             telemetry_first_real_memory_sent: Some(true),
             ..Default::default()
         };
-        assert!(reserve(&mut cfg, "d", "scope", props("p")).is_none());
+        assert!(reserve(&mut cfg, "d", "scope", props("p"), None).is_none());
         let mut cfg = DeliveryState::default();
-        let pending = reserve(&mut cfg, "d", "scope", props("p")).unwrap();
+        let pending = reserve(&mut cfg, "d", "scope", props("p"), None).unwrap();
         accept(&mut cfg, "wrong-id");
         assert!(pending_matches(&cfg, &pending.uuid));
         accept(&mut cfg, &pending.uuid);
-        assert!(reserve(&mut cfg, "d", "scope", props("p")).is_none());
+        assert!(reserve(&mut cfg, "d", "scope", props("p"), None).is_none());
     }
+    #[test]
+    fn clerk_subject_is_the_distinct_id_and_replay_keeps_it() {
+        let mut cfg = DeliveryState {
+            telemetry_distinct_id: Some("cli_install".into()),
+            ..Default::default()
+        };
+        let pending = reserve(&mut cfg, "d", "scope", props("p"), Some("user_member")).unwrap();
+        assert_eq!(pending.distinct_id, "user_member");
+        assert_eq!(cfg.telemetry_distinct_id.as_deref(), Some("cli_install"));
+        assert!(pending.properties.get("email_hash").is_none());
+        assert!(!pending.properties.contains_key("$set"));
+        let replay = reserve(&mut cfg, "d", "scope", props("p"), Some("user_later")).unwrap();
+        assert_eq!(replay.distinct_id, pending.distinct_id);
+    }
+
+    #[test]
+    fn blank_person_id_keeps_the_install_id() {
+        let mut cfg = DeliveryState::default();
+        let pending = reserve(&mut cfg, "d", "scope", props("p"), Some("  ")).unwrap();
+        assert!(pending.distinct_id.starts_with("cli_"));
+        assert_eq!(
+            cfg.telemetry_distinct_id.as_deref(),
+            Some(pending.distinct_id.as_str())
+        );
+    }
+
     #[test]
     fn concurrent_reservations_have_one_uuid() {
         let dir = tempfile::tempdir().unwrap();
@@ -446,7 +488,9 @@ mod tests {
                 let path = path.clone();
                 std::thread::spawn(move || {
                     Store::at(path)
-                        .update(|cfg| Ok(reserve(cfg, "d", "scope", props("p")).unwrap().uuid))
+                        .update(|cfg| {
+                            Ok(reserve(cfg, "d", "scope", props("p"), None).unwrap().uuid)
+                        })
                         .unwrap()
                 })
             })

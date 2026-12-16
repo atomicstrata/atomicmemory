@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 mod first_memory;
+mod release_project;
 pub(crate) use first_memory::ConsentGeneration;
 pub(crate) use first_memory::begin as begin_first_memory;
 use sha2::{Digest, Sha256};
@@ -371,6 +372,7 @@ fn occurrence_timestamp() -> Option<String> {
     am_core_types::timestamp_serde::revision(time::OffsetDateTime::now_utc()).ok()
 }
 
+/// General activation telemetry always requires a runtime project key.
 fn posthog_api_key() -> Option<String> {
     std::env::var("AM_POSTHOG_KEY")
         .ok()
@@ -382,6 +384,8 @@ fn posthog_api_key() -> Option<String> {
         })
 }
 
+/// Install id for activation events other than `first_real_memory_created`.
+/// That event uses the Clerk subject when a signed-in session is known.
 fn distinct_id() -> String {
     let _ = ensure_config_initialized();
     let fallback = format!("cli_{}", uuid_like());
