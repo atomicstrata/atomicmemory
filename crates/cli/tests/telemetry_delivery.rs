@@ -87,13 +87,8 @@ async fn no_runtime_key_uses_only_a_configured_public_release() {
             std::fs::read_to_string(fixture.config.join("telemetry-first-memory.toml")).unwrap();
         assert!(!state.contains(token) && !config.contains(token));
         let captures = captures.lock().unwrap();
-        assert_replayed_person_capture(&captures.1, &config.parse().unwrap());
+        assert_replayed_install_capture(&captures.1, &config.parse().unwrap());
         assert!(captures.1[0]["api_key"].as_str() == Some(token));
-        assert!(
-            !captures.1[0]
-                .to_string()
-                .contains("private fixture content")
-        );
     } else {
         assert!(captures.lock().unwrap().1.is_empty());
         assert!(!fixture.config.join("telemetry-first-memory.toml").exists());
@@ -145,7 +140,7 @@ fn privacy_state(fixture: &Fixture) -> toml::Value {
         .parse()
         .unwrap()
 }
-fn assert_replayed_person_capture(captures: &[Value], config: &toml::Value) {
+fn assert_replayed_install_capture(captures: &[Value], config: &toml::Value) {
     assert_eq!(captures.len(), 3);
     assert!(captures.iter().all(|body| body == &captures[0]));
     let timestamp = captures[0]["timestamp"].as_str().unwrap();
@@ -155,17 +150,25 @@ fn assert_replayed_person_capture(captures: &[Value], config: &toml::Value) {
         am_core_types::timestamp_serde::revision(parsed).unwrap(),
         timestamp
     );
-    assert_eq!(captures[0]["distinct_id"].as_str(), Some(support::MEMBER));
+    let install = config["telemetry_distinct_id"].as_str().unwrap();
+    assert!(install.starts_with("cli_"));
+    assert_eq!(captures[0]["distinct_id"], install);
+    for value in [support::MEMBER, "proj_test", "private fixture content"] {
+        assert!(!captures[0].to_string().contains(value));
+    }
     assert_eq!(
         captures[0]["event"].as_str(),
         Some("first_real_memory_created")
     );
     assert!(captures.iter().all(|body| body["event"] != "$identify"));
-    assert!(captures[0]["properties"].get("$set").is_none());
-    assert!(
-        config["telemetry_distinct_id"]
-            .as_str()
-            .is_some_and(|id| id.starts_with("cli_") && id != support::MEMBER)
+    assert_eq!(
+        captures[0]["properties"],
+        json!({
+            "source": "am-cli",
+            "cli_version": env!("CARGO_PKG_VERSION"),
+            "mode": "local",
+            "$process_person_profile": false
+        })
     );
 }
 
@@ -215,17 +218,52 @@ async fn first_memory_replays_identical_envelope_after_process_restart() {
         .unwrap()
         .parse()
         .unwrap();
-    assert_replayed_person_capture(&captures.1, &config);
+    assert_replayed_install_capture(&captures.1, &config);
     let text = std::fs::read_to_string(fixture.config.join("telemetry-first-memory.toml")).unwrap();
     for secret in [
         "phc_test_only",
         "private fixture content",
+        support::MEMBER,
+        "proj_test",
         "amc_fixture",
         "fixture_refresh",
     ] {
         assert!(!text.contains(secret));
     }
     task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn legacy_pending_identity_is_discarded_without_replay_or_replacement() {
+    for field in ["distinct_id", "project_id"] {
+        let fixture = Fixture::new().await;
+        let (host, captures, task) = endpoint(2).await;
+        ingest(&fixture, &host);
+        let mut state = privacy_state(&fixture);
+        let pending = &mut state["telemetry_first_memory"];
+        assert_eq!(pending["state"].as_str(), Some("pending"));
+        if field == "distinct_id" {
+            pending["distinct_id"] = support::MEMBER.into();
+        } else {
+            pending["properties"]
+                .as_table_mut()
+                .unwrap()
+                .insert("project_id".into(), "proj_test".into());
+        }
+        std::fs::write(
+            fixture.config.join("telemetry-first-memory.toml"),
+            toml::to_string_pretty(&state).unwrap(),
+        )
+        .unwrap();
+        ingest(&fixture, &host);
+        ingest(&fixture, &host);
+        assert_eq!(captures.lock().unwrap().1.len(), 2);
+        assert_eq!(
+            privacy_state(&fixture)["telemetry_first_memory"]["state"].as_str(),
+            Some("suppressed")
+        );
+        task.abort();
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -384,8 +384,7 @@ fn posthog_api_key() -> Option<String> {
         })
 }
 
-/// Install id for activation events other than `first_real_memory_created`.
-/// That event uses the Clerk subject when a signed-in session is known.
+/// Installation identifier shared by CLI activation events.
 fn distinct_id() -> String {
     let _ = ensure_config_initialized();
     let fallback = format!("cli_{}", uuid_like());

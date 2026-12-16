@@ -39,7 +39,7 @@ const fn public_project_token(token: &str) -> bool {
     true
 }
 
-// Do not send a signed-in event to an arbitrary host inherited from another
+// Do not send a packaged token to an arbitrary host inherited from another
 // app. Keep explicit loopback captures available for offline release checks.
 fn permitted_host(host: &str) -> bool {
     let host = host.trim_end_matches('/');
@@ -49,7 +49,7 @@ fn permitted_host(host: &str) -> bool {
             .is_some_and(|port| port.parse::<u16>().is_ok())
 }
 
-/// Use only after runtime keys have been checked and consent is established.
+/// Use only after checking runtime keys and the CLI telemetry opt-out.
 pub(super) fn first_memory_key(host: &str) -> Option<String> {
     PROJECT_TOKEN
         .filter(|_| permitted_host(host))

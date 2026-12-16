@@ -84,7 +84,7 @@ pub struct GlobalOptions {
     #[arg(short, long, action = clap::ArgAction::Count)]
     pub verbose: u8,
 
-    /// Disable activation telemetry, including the signed-in first-memory event
+    /// Disable activation telemetry, including the installation-level first-memory event
     #[arg(long)]
     pub no_telemetry: bool,
 }

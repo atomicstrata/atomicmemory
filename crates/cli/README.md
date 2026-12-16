@@ -386,10 +386,11 @@ or `off`. Opting out discards any pending first-memory event.
 
 A production release configured with a public PostHog project token sends
 `first_real_memory_created` by default on the first successful non-smoke ingest
-that stores data. The event uses your Clerk user ID when the signed-in session
-matches the profile, otherwise an installation ID. It includes CLI version,
-mode and project ID when available. Memory contents, email and authentication
-credentials are excluded. Retries reuse the original identity and event ID.
+that stores data. The event uses an installation ID even when you are signed in.
+It includes the CLI source, version and mode and disables person profile processing.
+It excludes user, organization and project IDs, memory contents, email and
+authentication credentials. Retries preserve the installation ID, event ID and
+original timestamp. The CLI discards incompatible queued events from older builds.
 
 `AM_POSTHOG_KEY` takes precedence over `NEXT_PUBLIC_POSTHOG_KEY`, then the
 release token. Other activation events always require a runtime project key.
