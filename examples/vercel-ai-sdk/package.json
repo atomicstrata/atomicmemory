@@ -20,7 +20,7 @@
     "@atomicmemory/sdk": "^1.1.2",
     "@atomicmemory/vercel-ai": "^0.2.0",
     "ai": "7.0.181",
-    "zod": "^4.6.7"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
