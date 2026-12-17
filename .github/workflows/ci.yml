@@ -165,6 +165,7 @@ jobs:
           - { adapter: mastra, zod: "3.25.76" }
           - { adapter: mastra, zod: "4.0.0" }
           - { adapter: mastra, zod: "4.6.7" }
+          - { adapter: mastra, host: "1.88.0", zod: "4.6.7" }
     steps:
       - name: Checkout
         uses: actions/checkout@v4

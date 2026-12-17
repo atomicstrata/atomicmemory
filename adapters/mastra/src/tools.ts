@@ -63,7 +63,10 @@ export interface MemoryTools {
   ingestTool: ReturnType<typeof buildIngestTool>;
 }
 
-function buildSearchTool(client: MemoryClient, opts: CreateMemoryToolsOptions) {
+/** Operations required from an initialized AtomicMemory client. */
+export type MemoryToolsClient = Pick<MemoryClient, 'search' | 'ingest'>;
+
+function buildSearchTool(client: MemoryToolsClient, opts: CreateMemoryToolsOptions) {
   return createTool({
     id: 'memory_search',
     description:
@@ -84,7 +87,7 @@ function buildSearchTool(client: MemoryClient, opts: CreateMemoryToolsOptions) {
   });
 }
 
-function buildIngestTool(client: MemoryClient, opts: CreateMemoryToolsOptions) {
+function buildIngestTool(client: MemoryToolsClient, opts: CreateMemoryToolsOptions) {
   return createTool({
     id: 'memory_ingest',
     description:
@@ -106,12 +109,14 @@ function buildIngestTool(client: MemoryClient, opts: CreateMemoryToolsOptions) {
   });
 }
 
+/** Build both tools and capture the application-supplied scope at creation time. */
 export function createMemoryTools(
-  client: MemoryClient,
+  client: MemoryToolsClient,
   opts: CreateMemoryToolsOptions,
 ): MemoryTools {
+  const settings = { ...opts, scope: { ...opts.scope } };
   return {
-    searchTool: buildSearchTool(client, opts),
-    ingestTool: buildIngestTool(client, opts),
+    searchTool: buildSearchTool(client, settings),
+    ingestTool: buildIngestTool(client, settings),
   };
 }

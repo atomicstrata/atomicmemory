@@ -41,7 +41,7 @@ export function defaultFormatter(results: readonly SearchResult[]): string {
 }
 
 export async function searchMemory(
-  client: MemoryClient,
+  client: Pick<MemoryClient, 'search'>,
   opts: SearchMemoryOptions,
 ): Promise<SearchMemoryResult> {
   if (typeof opts.query !== 'string' || opts.query.length === 0) {
