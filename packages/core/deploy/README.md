@@ -7,6 +7,7 @@ Platform-specific deployment configurations. Copy the relevant config to your pr
 | Platform | Directory | Notes |
 |----------|-----------|-------|
 | [Railway](https://railway.app) | `railway/` | Copy `railway.toml` to repo root before deploying |
+| [Floo](https://getfloo.com) | `floo/` | Copy `floo.app.toml` to repo root before deploying; managed Postgres with pgvector |
 
 ## Generic deployment
 
