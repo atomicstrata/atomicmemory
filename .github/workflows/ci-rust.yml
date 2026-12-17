@@ -136,3 +136,10 @@ jobs:
 
       - name: Smoke am --help
         run: ./target/release/am --help
+
+      - name: Exercise packaged first-memory capture on loopback
+        env:
+          AM_BUILD_ENV: production
+        run: |
+          AM_RELEASE_POSTHOG_PROJECT_TOKEN="$(printf 'phc_%040d' 0)" \
+            cargo test -p atomicmemory --release --locked --test telemetry_delivery

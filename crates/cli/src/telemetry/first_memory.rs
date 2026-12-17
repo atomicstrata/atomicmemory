@@ -28,21 +28,35 @@ pub(crate) struct Pending {
 }
 
 fn scoped_properties(context: &ActivationContext) -> serde_json::Map<String, serde_json::Value> {
-    // This event describes an install, not a person. No email hash, subject or
-    // identity derived from a later login is retained or added on replay.
-    super::context_props(None, context.project_id.as_deref(), context.mode, None)
+    // The project only participates in the local scope fingerprint.
+    let mut properties = super::context_props(None, None, context.mode, None);
+    properties.insert("$process_person_profile".into(), false.into());
+    properties
 }
 
-fn same_scope(
+fn can_replay(
     pending: &Pending,
+    install_id: Option<&str>,
     destination: &str,
     scope: &str,
     properties: &serde_json::Map<String, serde_json::Value>,
 ) -> bool {
-    pending.destination == destination
+    // Never replay a previous build's person or project identifiers. Keep
+    // the original CLI version on a valid retry across upgrades.
+    Some(pending.distinct_id.as_str()) == install_id
+        && pending.destination == destination
         && pending.scope == scope
-        && pending.properties.get("project_id") == properties.get("project_id")
-        && pending.properties.get("mode") == properties.get("mode")
+        && pending.properties.len() == properties.len()
+        && properties.iter().all(|(key, value)| {
+            if key == "cli_version" {
+                pending
+                    .properties
+                    .get(key)
+                    .is_some_and(serde_json::Value::is_string)
+            } else {
+                pending.properties.get(key) == Some(value)
+            }
+        })
 }
 
 /// Snapshot before the memory operation, never derived from a later login.
@@ -81,9 +95,14 @@ fn reserve(
     if cfg.telemetry_first_real_memory_sent == Some(true) {
         return None;
     }
+    let install_id = cfg.telemetry_distinct_id.as_deref();
+    if install_id.is_some_and(|id| !id.starts_with("cli_")) {
+        suppress_occurred(cfg);
+        return None;
+    }
     match cfg.telemetry_first_memory.as_ref() {
         Some(FirstMemoryState::Pending(pending)) => {
-            if same_scope(pending, destination, scope, &properties) {
+            if can_replay(pending, install_id, destination, scope, &properties) {
                 return Some(pending.clone());
             }
             // A new profile/environment cannot acquire the previous operation.
@@ -203,12 +222,14 @@ pub(super) fn capture(
     let Some(generation) = generation else {
         return;
     };
-    let Some(api_key) = super::posthog_api_key() else {
-        return;
-    };
     let host = std::env::var("AM_POSTHOG_HOST")
         .or_else(|_| std::env::var("NEXT_PUBLIC_POSTHOG_HOST"))
         .unwrap_or_else(|_| super::DEFAULT_POSTHOG_HOST.to_string());
+    let Some(api_key) =
+        super::posthog_api_key().or_else(|| super::release_project::first_memory_key(&host))
+    else {
+        return;
+    };
     let url = format!("{}/capture/", host.trim_end_matches('/'));
     let destination = hex::encode(Sha256::digest(format!("{url}\0{api_key}")));
     let install_id = super::distinct_id();
@@ -276,7 +297,7 @@ mod tests {
             project_id: Some(project.into()),
             mode: Some("cloud"),
             email_hash: Some("must-not-persist".into()),
-            ..Default::default()
+            org_id: Some("must-not-persist".into()),
         })
     }
     #[test]
@@ -294,6 +315,9 @@ mod tests {
         assert_eq!(original, scope_fingerprint("install-a", &profile));
         assert_ne!(original, scope_fingerprint("install-b", &profile));
         assert!(!original.contains("never-persist-this-key"));
+        profile.project_id = Some("other".into());
+        assert_ne!(original, scope_fingerprint("install-a", &profile));
+        profile.project_id = Some("p".into());
         profile.api_key = Some("rotated-key".into());
         assert_ne!(original, scope_fingerprint("install-a", &profile));
     }
@@ -401,16 +425,50 @@ mod tests {
     }
 
     #[test]
-    fn destination_and_project_change_never_replay() {
-        for (destination, project) in [("other", "p"), ("d", "other")] {
+    fn destination_and_mode_change_never_replay() {
+        for (destination, mode) in [("other", "cloud"), ("d", "local")] {
             let mut cfg = DeliveryState::default();
             reserve(&mut cfg, "d", "scope", props("p")).unwrap();
-            assert!(reserve(&mut cfg, destination, "scope", props(project)).is_none());
+            let mut changed = props("p");
+            changed.insert("mode".into(), mode.into());
+            assert!(reserve(&mut cfg, destination, "scope", changed).is_none());
             assert!(matches!(
                 cfg.telemetry_first_memory,
                 Some(FirstMemoryState::Suppressed)
             ));
         }
+    }
+    #[test]
+    fn signed_in_context_is_install_only_even_across_upgrades() {
+        let mut cfg = DeliveryState {
+            telemetry_distinct_id: Some("cli_1234".into()),
+            ..Default::default()
+        };
+        let mut old = props("project-secret");
+        old.insert("cli_version".into(), "0.4.0".into());
+        let first = reserve(&mut cfg, "d", "scope", old).unwrap();
+        let retry = reserve(&mut cfg, "d", "scope", props("project-secret")).unwrap();
+        assert_eq!(retry.distinct_id, "cli_1234");
+        assert_eq!(retry.uuid, first.uuid);
+        assert_eq!(retry.properties, first.properties);
+        assert_eq!(retry.properties["cli_version"], "0.4.0");
+        assert_eq!(retry.properties["$process_person_profile"], false);
+        for key in ["project_id", "org_id", "email_hash", "$set", "user_id"] {
+            assert!(!retry.properties.contains_key(key));
+        }
+    }
+
+    #[test]
+    fn legacy_person_id_cannot_be_used_as_an_install_id() {
+        let mut cfg = DeliveryState {
+            telemetry_distinct_id: Some("user_member".into()),
+            ..Default::default()
+        };
+        assert!(reserve(&mut cfg, "d", "scope", props("p")).is_none());
+        assert!(matches!(
+            cfg.telemetry_first_memory,
+            Some(FirstMemoryState::Suppressed)
+        ));
     }
     #[test]
     fn profile_or_credentials_scope_change_suppresses_original() {

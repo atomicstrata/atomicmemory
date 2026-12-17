@@ -378,11 +378,25 @@ Common environment variables:
 | `ATOMICMEMORY_OAUTH_CLIENT_ID` | OAuth client ID for custom Cloud URL |
 | `ATOMICMEMORY_CORE_IMAGE` | Core Docker image override |
 | `OPENAI_API_KEY` | Required for `am instance start` |
-| `AM_TELEMETRY=0` | Disable anonymous activation telemetry |
+| `AM_TELEMETRY=0` | Disable activation telemetry |
 | `RUST_LOG` | Log filter, e.g. `RUST_LOG=debug` or `RUST_LOG=am_cloud_client=debug` |
 
-Telemetry sends activation funnel events only when enabled; no API keys or
-session tokens are included. Opt out with `--no-telemetry` or `AM_TELEMETRY=0`.
+Opt out with `--no-telemetry` per command or set `AM_TELEMETRY` to `0`, `false`
+or `off`. Opting out discards any pending first-memory event.
+
+A production release configured with a public PostHog project token sends
+`first_real_memory_created` by default on the first successful non-smoke ingest
+that stores data. The event uses an installation ID even when you are signed in.
+It includes the CLI source, version and mode and disables person profile processing.
+It excludes user, organization and project IDs, memory contents, email and
+authentication credentials. Retries preserve the installation ID, event ID and
+original timestamp. The CLI discards incompatible queued events from older builds.
+
+`AM_POSTHOG_KEY` takes precedence over `NEXT_PUBLIC_POSTHOG_KEY`, then the
+release token. Other activation events always require a runtime project key.
+Custom capture hosts require their own runtime key, except for loopback checks
+on `http://127.0.0.1:<port>`. Local, debug and unconfigured builds send nothing
+without a runtime key.
 
 ## Output
 

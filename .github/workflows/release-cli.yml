@@ -144,7 +144,13 @@ jobs:
         env:
           AM_GIT_SHA: ${{ github.sha }}
           AM_BUILD_ENV: production
-        run: cargo build --release -p atomicmemory --bin am --target ${{ matrix.target }} --locked
+          # Optional public project token. Its value ships in the binary.
+          AM_RELEASE_POSTHOG_PROJECT_TOKEN: ${{ vars.AM_RELEASE_POSTHOG_PROJECT_TOKEN }}
+        run: |
+          if [ -z "$AM_RELEASE_POSTHOG_PROJECT_TOKEN" ]; then
+            echo "::warning::First-memory capture will require a runtime project key"
+          fi
+          cargo build --release -p atomicmemory --bin am --target ${{ matrix.target }} --locked
 
       - name: Package
         env:
