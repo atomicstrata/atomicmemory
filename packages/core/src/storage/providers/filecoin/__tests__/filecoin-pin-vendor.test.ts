@@ -5,6 +5,7 @@ import { loadUploadToSynapse, noopLogger } from '../filecoin-pin-vendor.js';
 import { REAL_PIECE_CID_A } from '../../../__tests__/filecoin-cid-fixtures.js';
 import { buildSynapse } from '../synapse-construction.js';
 import { parseFilecoinProviderConfig } from '../config.js';
+import { mapPutResult } from '../filecoin-pin-mapping.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -63,5 +64,29 @@ it('passes copy receipts through the installed driver without IPNI or telemetry 
     copies: 2, providerIds: [4n, 9n],
     metadata: expect.objectContaining({ app: 'test', withIPFSIndexing: '' }),
   }));
+  // Stub the provider I/O, leaving the SDK in charge of the copy receipt.
+  type Context = Awaited<ReturnType<typeof synapse.storage.createContexts>>[number];
+  const commit = vi.fn().mockResolvedValue({
+    txHash: '0x01', pieceIds: [7n], dataSetId: 42n, isNewDataSet: false,
+  });
+  const provider = {
+    provider: { id: 4n },
+    store: vi.fn().mockResolvedValue({ pieceCid, size: bytes.length }),
+    commit,
+    getPieceUrl: () => 'https://example.invalid/piece',
+  };
+  contexts.mockResolvedValueOnce([provider as unknown as Context]);
+  const success = await uploadToSynapse(synapse, bytes, root, noopLogger(), {
+    ...options, copies: 1, providerIds: [4n],
+  });
+  expect(commit).toHaveBeenCalledWith(expect.objectContaining({
+    pieces: [{ pieceCid, pieceMetadata: { ipfsRootCID: root.toString(), artifact_id: 'doc-1' } }],
+  }));
+  expect(mapPutResult(success, { carBytes: Buffer.from(bytes), rootCid: root })).toEqual({
+    pieceCid: REAL_PIECE_CID_A, storageUri: `filecoin://piece/${REAL_PIECE_CID_A}`,
+    sizeBytes: bytes.length, ipfsCid: root.toString(), requestedCopies: 1,
+    copies: [{ providerId: '4', dataSetId: '42', pieceId: '7', role: 'primary' }],
+    complete: true, failedAttempts: [],
+  });
   expect(fetch).not.toHaveBeenCalled();
 });
