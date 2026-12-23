@@ -38,16 +38,30 @@ it('passes copy receipts through the installed driver without IPNI or telemetry 
   const bytes = new Uint8Array([1, 2, 3]);
   const root = CID.parse('QmYwAPJzv5CZsnAzt8auVZRnGiRAzWQnhcFoaWMWqYj5ST');
   const signal = new AbortController().signal;
-  const result = await uploadToSynapse(synapse, bytes, root, noopLogger(), { copies: 2, signal });
+  const options = {
+    copies: 2, signal, providerIds: [4n, 9n],
+    metadata: { app: 'test' }, pieceMetadata: { artifact_id: 'doc-1' },
+  };
+  const result = await uploadToSynapse(synapse, bytes, root, noopLogger(), options);
 
   expect(upload).toHaveBeenCalledOnce();
   expect(upload).toHaveBeenCalledWith(bytes, expect.objectContaining({ copies: 2, signal }));
-  expect(upload.mock.calls[0]?.[1]?.pieceMetadata).toMatchObject({ ipfsRootCID: root.toString() });
+  expect(upload.mock.calls[0]?.[1]?.pieceMetadata).toMatchObject({
+    ipfsRootCID: root.toString(), artifact_id: 'doc-1',
+  });
   expect(result).toMatchObject({
     copies: [{ providerId: 4n }], complete: false, pieceCid: REAL_PIECE_CID_A,
     failedAttempts: [{ providerId: 9n, error: 'offline' }],
   });
-  upload.mockRejectedValueOnce(new Error('upload rejected'));
-  await expect(uploadToSynapse(synapse, bytes, root, noopLogger(), {})).rejects.toThrow('upload rejected');
+  // Run the app's SDK implementation up to provider selection, before RPC.
+  upload.mockRestore();
+  const contexts = vi.spyOn(synapse.storage, 'createContexts')
+    .mockRejectedValue(new Error('offline provider'));
+  await expect(uploadToSynapse(synapse, bytes, root, noopLogger(), options))
+    .rejects.toThrow('offline provider');
+  expect(contexts).toHaveBeenCalledWith(expect.objectContaining({
+    copies: 2, providerIds: [4n, 9n],
+    metadata: expect.objectContaining({ app: 'test', withIPFSIndexing: '' }),
+  }));
   expect(fetch).not.toHaveBeenCalled();
 });
