@@ -72,8 +72,23 @@ test('ingest tool delegates to client.ingest in text mode with scope', async () 
   assert.match(out, /ingested/);
 });
 
-test('search tool rejects empty query at schema layer', async () => {
-  const { client } = makeFakeClient();
+test('search rejects invalid scalar arguments before calling the client', async () => {
+  const { client, searchCalls } = makeFakeClient();
   const { searchTool } = createMemoryTools(client, { scope });
-  await assert.rejects(() => searchTool.invoke({ query: '' }));
+  for (const query of ['', ['q'], { text: 'q' }]) {
+    await assert.rejects(() => searchTool.invoke({ query }));
+  }
+  for (const limit of [0, 1.5, 51, [1], '1']) {
+    await assert.rejects(() => searchTool.invoke({ query: 'q', limit }));
+  }
+  assert.deepEqual(searchCalls, []);
+});
+
+test('ingest rejects empty and collection inputs before writing', async () => {
+  const { client, ingestCalls } = makeFakeClient();
+  const { ingestTool } = createMemoryTools(client, { scope });
+  for (const content of ['', ['fact'], { text: 'fact' }]) {
+    await assert.rejects(() => ingestTool.invoke({ content }));
+  }
+  assert.deepEqual(ingestCalls, []);
 });

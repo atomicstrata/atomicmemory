@@ -44,19 +44,49 @@ import { createMemory, createMemoryTools } from '@atomicmemory/langchain';
 import { convertToOpenAITool } from '@langchain/core/utils/function_calling';
 ${STUB_CLIENT}
 const { searchTool, ingestTool } = createMemoryTools(client, { scope, defaultLimit: 3 });
-const provider = convertToOpenAITool(searchTool).function;
-assert.equal(provider.name, 'memory_search');
-assertProviderSchema(provider.parameters);
+
+// The collection fix in Zod 4 does not cover its v3 facade. Check the actual
+// parser as well as the provider schema, which can omit unsupported fields.
+function scalarParameters(tool, name, fields) {
+  const { schema } = tool;
+  assert.equal(schema._def.typeName, 'ZodObject');
+  assert.equal(schema._def.catchall._def.typeName, 'ZodNever');
+  assert.equal(schema._def.unknownKeys, 'strip');
+  assert.deepEqual(Object.keys(schema.shape).sort(), fields);
+  const provider = convertToOpenAITool(tool).function;
+  assert.equal(provider.name, name);
+  assert.equal(provider.parameters.type, 'object');
+  assert.deepEqual(Object.keys(provider.parameters.properties).sort(), fields);
+  return provider.parameters;
+}
+
+const search = scalarParameters(searchTool, 'memory_search', ['limit', 'query']);
+assert.equal(searchTool.schema.shape.query._def.typeName, 'ZodString');
+assert.equal(searchTool.schema.shape.limit._def.typeName, 'ZodOptional');
+assert.equal(searchTool.schema.shape.limit.unwrap()._def.typeName, 'ZodNumber');
+assertProviderSchema(search);
+assert.equal(search.properties.limit.exclusiveMinimum, 0);
+const ingest = scalarParameters(ingestTool, 'memory_ingest', ['content']);
+assert.equal(ingestTool.schema.shape.content._def.typeName, 'ZodString');
+assert.deepEqual(ingest.required, ['content']);
+assert.equal(ingest.properties.content.type, 'string');
+assert.equal(ingest.properties.content.minLength, 1);
+
 assert.equal(await searchTool.invoke({ query: 'q' }), 'no relevant memories found');
 await searchTool.invoke({ query: 'q', limit: 9 });
 assert.deepEqual(calls.search.map((c) => c.limit), [3, 9]);
 assert.deepEqual(calls.search[0].scope, scope);
 await assert.rejects(() => searchTool.invoke({ query: '' }));
+await assert.rejects(() => searchTool.invoke({ query: ['q'] }));
+await assert.rejects(() => searchTool.invoke({ query: 'q', limit: 0 }));
 await assert.rejects(() => searchTool.invoke({ query: 'q', limit: 51 }));
 await assert.rejects(() => searchTool.invoke({ query: 'q', limit: 1.5 }));
+assert.equal(calls.search.length, 2);
 assert.equal(await ingestTool.invoke({ content: 'fact' }), 'ingested: created=1 updated=0');
-assert.equal(calls.ingest[0].mode, 'text');
+assert.deepEqual(calls.ingest[0], { mode: 'text', content: 'fact', scope });
 await assert.rejects(() => ingestTool.invoke({ content: '' }));
+await assert.rejects(() => ingestTool.invoke({ content: ['fact'] }));
+assert.equal(calls.ingest.length, 1);
 const memory = await createMemory({ client });
 const readOnly = memory.toolsForUser('another-user');
 assert.deepEqual(readOnly.map(tool => tool.name), ['memory_search']);
