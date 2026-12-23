@@ -1,3 +1,4 @@
+/** Verify the installed Filecoin driver against Core's Synapse client without live provider I/O. */
 import { asPieceCID } from '@filoz/synapse-core/piece';
 import { CID } from 'multiformats/cid';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -12,7 +13,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('passes copy receipts through the installed driver without IPNI or telemetry requests', async () => {
+async function fixture() {
   const fetch = vi.fn().mockRejectedValue(new Error('Unexpected network request'));
   vi.stubGlobal('fetch', fetch);
   const uploadToSynapse = await loadUploadToSynapse();
@@ -25,6 +26,17 @@ it('passes copy receipts through the installed driver without IPNI or telemetry 
   }));
   const pieceCid = asPieceCID(REAL_PIECE_CID_A);
   if (!pieceCid) throw new Error('Invalid fixture');
+  const bytes = new Uint8Array([1, 2, 3]);
+  const root = CID.parse('QmYwAPJzv5CZsnAzt8auVZRnGiRAzWQnhcFoaWMWqYj5ST');
+  const options = {
+    copies: 2, signal: new AbortController().signal, providerIds: [4n, 9n],
+    metadata: { app: 'test' }, pieceMetadata: { artifact_id: 'doc-1' },
+  };
+  return { fetch, synapse, uploadToSynapse, pieceCid, bytes, root, options };
+}
+
+it('passes partial copy receipts without IPNI or telemetry requests', async () => {
+  const { fetch, synapse, uploadToSynapse, pieceCid, bytes, root, options } = await fixture();
   const upload = vi.spyOn(synapse.storage, 'upload').mockImplementation(async (_, options) => {
     options?.callbacks?.onPiecesAdded?.('0x01', 4n, []);
     return {
@@ -36,17 +48,10 @@ it('passes copy receipts through the installed driver without IPNI or telemetry 
       failedAttempts: [{ providerId: 9n, role: 'secondary', error: 'offline', explicit: true }],
     };
   });
-  const bytes = new Uint8Array([1, 2, 3]);
-  const root = CID.parse('QmYwAPJzv5CZsnAzt8auVZRnGiRAzWQnhcFoaWMWqYj5ST');
-  const signal = new AbortController().signal;
-  const options = {
-    copies: 2, signal, providerIds: [4n, 9n],
-    metadata: { app: 'test' }, pieceMetadata: { artifact_id: 'doc-1' },
-  };
   const result = await uploadToSynapse(synapse, bytes, root, noopLogger(), options);
 
   expect(upload).toHaveBeenCalledOnce();
-  expect(upload).toHaveBeenCalledWith(bytes, expect.objectContaining({ copies: 2, signal }));
+  expect(upload).toHaveBeenCalledWith(bytes, expect.objectContaining({ copies: 2, signal: options.signal }));
   expect(upload.mock.calls[0]?.[1]?.pieceMetadata).toMatchObject({
     ipfsRootCID: root.toString(), artifact_id: 'doc-1',
   });
@@ -54,8 +59,11 @@ it('passes copy receipts through the installed driver without IPNI or telemetry 
     copies: [{ providerId: 4n }], complete: false, pieceCid: REAL_PIECE_CID_A,
     failedAttempts: [{ providerId: 9n, error: 'offline' }],
   });
-  // Run the app's SDK implementation up to provider selection, before RPC.
-  upload.mockRestore();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('forwards explicit provider selection and propagates SDK failures', async () => {
+  const { fetch, synapse, uploadToSynapse, bytes, root, options } = await fixture();
   const contexts = vi.spyOn(synapse.storage, 'createContexts')
     .mockRejectedValue(new Error('offline provider'));
   await expect(uploadToSynapse(synapse, bytes, root, noopLogger(), options))
@@ -64,7 +72,11 @@ it('passes copy receipts through the installed driver without IPNI or telemetry 
     copies: 2, providerIds: [4n, 9n],
     metadata: expect.objectContaining({ app: 'test', withIPFSIndexing: '' }),
   }));
-  // Stub the provider I/O, leaving the SDK in charge of the copy receipt.
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('maps the real SDK receipt including deletion hints without telemetry', async () => {
+  const { fetch, synapse, uploadToSynapse, pieceCid, bytes, root, options } = await fixture();
   type Context = Awaited<ReturnType<typeof synapse.storage.createContexts>>[number];
   const commit = vi.fn().mockResolvedValue({
     txHash: '0x01', pieceIds: [7n], dataSetId: 42n, isNewDataSet: false,
@@ -75,7 +87,7 @@ it('passes copy receipts through the installed driver without IPNI or telemetry 
     commit,
     getPieceUrl: () => 'https://example.invalid/piece',
   };
-  contexts.mockResolvedValueOnce([provider as unknown as Context]);
+  vi.spyOn(synapse.storage, 'createContexts').mockResolvedValue([provider as unknown as Context]);
   const success = await uploadToSynapse(synapse, bytes, root, noopLogger(), {
     ...options, copies: 1, providerIds: [4n],
   });
