@@ -4,12 +4,12 @@
  * out:
  *
  *   - upload-timeout / per-call `timeoutMs` → `AbortSignal`
- *     threaded into `executeUpload`. A stuck SP must be
+ *     threaded into `uploadToSynapse`. A stuck SP must be
  *     cancellable; a timeout surfaces as
  *     `FilecoinProviderError('filecoin_pin_upload_timeout', …)`.
  *
  *   - `input.pieceMetadata` (sanitized per-piece allowlist from
- *     `metadata.ts:buildFilecoinMetadata`) → `executeUpload`'s
+ *     `metadata.ts:buildFilecoinMetadata`) → `uploadToSynapse`'s
  *     `pieceMetadata` option. The AtomicMemory metadata contract
  *     must hold for both drivers — silently dropping the field
  *     would be a regression.
@@ -20,66 +20,66 @@ import { FilecoinPinFilecoinProviderClient } from '../filecoin-pin-client.js';
 import { FilecoinProviderError } from '../errors.js';
 import { fakeDelegate, fakeSynapse, uploadResultFixture } from './filecoin-pin-test-fixtures.js';
 
-const mockExecuteUpload = vi.fn();
+const mockUploadToSynapse = vi.fn();
 vi.mock('filecoin-pin/core/upload', () => ({
-  executeUpload: (...args: unknown[]) => mockExecuteUpload(...args),
+  uploadToSynapse: (...args: unknown[]) => mockUploadToSynapse(...args),
 }));
 
 const HELLO = Buffer.from('phase-5 option wiring');
 
 describe('FilecoinPinFilecoinProviderClient.put — pieceMetadata wiring', () => {
-  it('threads sanitized input.pieceMetadata through to executeUpload.pieceMetadata', async () => {
-    mockExecuteUpload.mockReset();
-    mockExecuteUpload.mockResolvedValueOnce(uploadResultFixture());
+  it('threads sanitized input.pieceMetadata through to uploadToSynapse.pieceMetadata', async () => {
+    mockUploadToSynapse.mockReset();
+    mockUploadToSynapse.mockResolvedValueOnce(uploadResultFixture());
     const client = new FilecoinPinFilecoinProviderClient(fakeSynapse, fakeDelegate);
     await client.put({
       key: 'k', body: HELLO,
       pieceMetadata: { artifact_id: 'doc-1', codec_name: 'aes_gcm' },
     });
-    const [, , , options] = mockExecuteUpload.mock.calls[0]!;
+    const [, , , , options] = mockUploadToSynapse.mock.calls[0]!;
     const opts = options as Record<string, unknown>;
     expect(opts.pieceMetadata).toEqual({ artifact_id: 'doc-1', codec_name: 'aes_gcm' });
   });
 
   it('omits the pieceMetadata key entirely when the input does not supply one', async () => {
-    mockExecuteUpload.mockReset();
-    mockExecuteUpload.mockResolvedValueOnce(uploadResultFixture());
+    mockUploadToSynapse.mockReset();
+    mockUploadToSynapse.mockResolvedValueOnce(uploadResultFixture());
     const client = new FilecoinPinFilecoinProviderClient(fakeSynapse, fakeDelegate);
     await client.put({ key: 'k', body: HELLO });
-    const [, , , options] = mockExecuteUpload.mock.calls[0]!;
+    const [, , , , options] = mockUploadToSynapse.mock.calls[0]!;
     expect('pieceMetadata' in (options as Record<string, unknown>)).toBe(false);
   });
 });
 
 describe('FilecoinPinFilecoinProviderClient.put — timeout wiring', () => {
-  it('threads an AbortSignal to executeUpload when input.timeoutMs is set', async () => {
-    mockExecuteUpload.mockReset();
-    mockExecuteUpload.mockResolvedValueOnce(uploadResultFixture());
+  it('threads an AbortSignal to uploadToSynapse when input.timeoutMs is set', async () => {
+    mockUploadToSynapse.mockReset();
+    mockUploadToSynapse.mockResolvedValueOnce(uploadResultFixture());
     const client = new FilecoinPinFilecoinProviderClient(fakeSynapse, fakeDelegate);
     await client.put({ key: 'k', body: HELLO, timeoutMs: 5000 });
-    const [, , , options] = mockExecuteUpload.mock.calls[0]!;
+    const [, , , , options] = mockUploadToSynapse.mock.calls[0]!;
     const signal = (options as { signal?: AbortSignal }).signal;
     expect(signal).toBeInstanceOf(AbortSignal);
     expect(signal!.aborted).toBe(false);
   });
 
   it('falls back to the client-level uploadTimeoutMs when input.timeoutMs is absent', async () => {
-    mockExecuteUpload.mockReset();
-    mockExecuteUpload.mockResolvedValueOnce(uploadResultFixture());
+    mockUploadToSynapse.mockReset();
+    mockUploadToSynapse.mockResolvedValueOnce(uploadResultFixture());
     const client = new FilecoinPinFilecoinProviderClient(fakeSynapse, fakeDelegate, {
       uploadTimeoutMs: 7000,
     });
     await client.put({ key: 'k', body: HELLO });
-    const [, , , options] = mockExecuteUpload.mock.calls[0]!;
+    const [, , , , options] = mockUploadToSynapse.mock.calls[0]!;
     expect((options as { signal?: AbortSignal }).signal).toBeInstanceOf(AbortSignal);
   });
 
   it('omits the signal entirely when no timeout is configured (cannot cancel)', async () => {
-    mockExecuteUpload.mockReset();
-    mockExecuteUpload.mockResolvedValueOnce(uploadResultFixture());
+    mockUploadToSynapse.mockReset();
+    mockUploadToSynapse.mockResolvedValueOnce(uploadResultFixture());
     const client = new FilecoinPinFilecoinProviderClient(fakeSynapse, fakeDelegate);
     await client.put({ key: 'k', body: HELLO });
-    const [, , , options] = mockExecuteUpload.mock.calls[0]!;
+    const [, , , , options] = mockUploadToSynapse.mock.calls[0]!;
     expect('signal' in (options as Record<string, unknown>)).toBe(false);
   });
 
@@ -87,16 +87,18 @@ describe('FilecoinPinFilecoinProviderClient.put — timeout wiring', () => {
     // Phase 5 blocker fix: the previous test relied on real
     // setTimeout. The new wrapper uses `Promise.race` against a
     // sentinel that BOTH aborts the controller AND rejects the
-    // race even when `executeUpload` ignores the signal — so we
-    // can prove the timeout fires by mocking executeUpload as a
+    // race even when `uploadToSynapse` ignores the signal — so we
+    // can prove the timeout fires by mocking uploadToSynapse as a
     // never-settling promise and advancing fake time.
     vi.useFakeTimers();
     try {
-      mockExecuteUpload.mockReset();
-      mockExecuteUpload.mockImplementationOnce(() => new Promise<never>(() => {
-        // never resolves AND never rejects — the worst case the
-        // race wrapper has to defend against.
-      }));
+      mockUploadToSynapse.mockReset();
+      const uploadStarted = new Promise<void>((resolve) => {
+        mockUploadToSynapse.mockImplementationOnce(() => {
+          resolve();
+          return new Promise<never>(() => undefined);
+        });
+      });
       const client = new FilecoinPinFilecoinProviderClient(fakeSynapse, fakeDelegate);
       const putPromise = client.put({ key: 'k', body: HELLO, timeoutMs: 1000 });
       // Catch the rejection synchronously so an unhandled-
@@ -105,6 +107,8 @@ describe('FilecoinPinFilecoinProviderClient.put — timeout wiring', () => {
       const expectRejected = expect(putPromise).rejects.toMatchObject({
         errorCode: 'filecoin_pin_upload_timeout',
       });
+      // CAR construction and the vendor import precede the upload timer.
+      await uploadStarted;
       await vi.advanceTimersByTimeAsync(1000);
       await expectRejected;
     } finally {
@@ -123,9 +127,9 @@ describe('FilecoinPinFilecoinProviderClient.put — timeout wiring', () => {
     // time past `timeoutMs` does NOT abort the observed signal.
     vi.useFakeTimers();
     try {
-      mockExecuteUpload.mockReset();
+      mockUploadToSynapse.mockReset();
       let observedSignal: AbortSignal | undefined;
-      mockExecuteUpload.mockImplementationOnce((_s, _c, _r, opts: { signal?: AbortSignal }) => {
+      mockUploadToSynapse.mockImplementationOnce((_s, _c, _r, _logger, opts: { signal?: AbortSignal }) => {
         observedSignal = opts.signal;
         return Promise.resolve(uploadResultFixture());
       });
@@ -147,10 +151,10 @@ describe('FilecoinPinFilecoinProviderClient.put — timeout wiring', () => {
   it('aborts the controller when the timeout fires (vendor-signal cooperative path)', async () => {
     vi.useFakeTimers();
     try {
-      mockExecuteUpload.mockReset();
+      mockUploadToSynapse.mockReset();
       let observedSignal: AbortSignal | undefined;
       const executeCalled = new Promise<void>((resolve) => {
-        mockExecuteUpload.mockImplementationOnce((_s, _c, _r, opts: { signal?: AbortSignal }) => {
+        mockUploadToSynapse.mockImplementationOnce((_s, _c, _r, _logger, opts: { signal?: AbortSignal }) => {
           observedSignal = opts.signal;
           resolve();
           return new Promise<never>(() => undefined);
@@ -161,7 +165,7 @@ describe('FilecoinPinFilecoinProviderClient.put — timeout wiring', () => {
       const expectRejected = expect(putPromise).rejects.toMatchObject({
         errorCode: 'filecoin_pin_upload_timeout',
       });
-      // Wait for `put` to reach `executeUpload` — the CAR build
+      // Wait for `put` to reach `uploadToSynapse` — the CAR build
       // step is async and runs before the signal is observable.
       await executeCalled;
       expect(observedSignal?.aborted).toBe(false);

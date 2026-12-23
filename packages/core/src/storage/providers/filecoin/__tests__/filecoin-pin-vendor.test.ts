@@ -1,25 +1,53 @@
-import type { Synapse } from '@filoz/synapse-sdk';
+import { asPieceCID } from '@filoz/synapse-core/piece';
 import { CID } from 'multiformats/cid';
-import { expect, it, vi } from 'vitest';
-import { loadExecuteUpload, noopLogger } from '../filecoin-pin-vendor.js';
-import { uploadResultFixture } from './filecoin-pin-test-fixtures.js';
+import { afterEach, expect, it, vi } from 'vitest';
+import { loadUploadToSynapse, noopLogger } from '../filecoin-pin-vendor.js';
+import { REAL_PIECE_CID_A } from '../../../__tests__/filecoin-cid-fixtures.js';
+import { buildSynapse } from '../synapse-construction.js';
+import { parseFilecoinProviderConfig } from '../config.js';
 
-it('passes upload options and copy receipts through the installed filecoin-pin driver', async () => {
-  const executeUpload = await loadExecuteUpload();
-  const receipt = uploadResultFixture();
-  const upload = vi.fn().mockResolvedValue(receipt);
-  const synapse = { chain: { id: 314159 }, storage: { upload } } as unknown as Synapse;
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it('passes copy receipts through the installed driver without IPNI or telemetry requests', async () => {
+  const fetch = vi.fn().mockRejectedValue(new Error('Unexpected network request'));
+  vi.stubGlobal('fetch', fetch);
+  const uploadToSynapse = await loadUploadToSynapse();
+  const synapse = buildSynapse(parseFilecoinProviderConfig({
+    RAW_STORAGE_FILECOIN_DRIVER: 'filecoin_pin',
+    RAW_STORAGE_FILECOIN_NETWORK: 'calibration',
+    RAW_STORAGE_FILECOIN_PRIVATE_KEY: `0x${'a'.repeat(64)}`,
+    RAW_STORAGE_FILECOIN_SOURCE: 'atomicmemory-test',
+    RAW_STORAGE_FILECOIN_WITH_CDN: 'false',
+  }));
+  const pieceCid = asPieceCID(REAL_PIECE_CID_A);
+  if (!pieceCid) throw new Error('Invalid fixture');
+  const upload = vi.spyOn(synapse.storage, 'upload').mockImplementation(async (_, options) => {
+    options?.callbacks?.onPiecesAdded?.('0x01', 4n, []);
+    return {
+      pieceCid, size: 3, requestedCopies: 2, complete: false,
+      copies: [{
+        role: 'primary', providerId: 4n, dataSetId: 42n, pieceId: 7n,
+        retrievalUrl: 'https://example.invalid/piece', isNewDataSet: false,
+      }],
+      failedAttempts: [{ providerId: 9n, role: 'secondary', error: 'offline', explicit: true }],
+    };
+  });
   const bytes = new Uint8Array([1, 2, 3]);
   const root = CID.parse('QmYwAPJzv5CZsnAzt8auVZRnGiRAzWQnhcFoaWMWqYj5ST');
   const signal = new AbortController().signal;
-  const result = await executeUpload(synapse, bytes, root, {
-    copies: 2, signal, logger: noopLogger(), ipniValidation: { enabled: false },
-  });
+  const result = await uploadToSynapse(synapse, bytes, root, noopLogger(), { copies: 2, signal });
 
   expect(upload).toHaveBeenCalledOnce();
   expect(upload).toHaveBeenCalledWith(bytes, expect.objectContaining({ copies: 2, signal }));
-  expect(Object.values(upload.mock.calls[0][1].pieceMetadata)).toContain(root.toString());
+  expect(upload.mock.calls[0]?.[1]?.pieceMetadata).toMatchObject({ ipfsRootCID: root.toString() });
   expect(result).toMatchObject({
-    copies: receipt.copies, complete: true, pieceCid: receipt.pieceCid, failedAttempts: [],
+    copies: [{ providerId: 4n }], complete: false, pieceCid: REAL_PIECE_CID_A,
+    failedAttempts: [{ providerId: 9n, error: 'offline' }],
   });
+  upload.mockRejectedValueOnce(new Error('upload rejected'));
+  await expect(uploadToSynapse(synapse, bytes, root, noopLogger(), {})).rejects.toThrow('upload rejected');
+  expect(fetch).not.toHaveBeenCalled();
 });

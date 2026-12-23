@@ -15,7 +15,7 @@
  *     bytes into a `{ carBytes, rootCid }` pair via Helia +
  *     `@helia/unixfs`. Used by `FilecoinPinFilecoinProviderClient.put`
  *     immediately before delegating to filecoin-pin's
- *     `executeUpload`.
+ *     `uploadToSynapse`.
  *
  *   - `extractFileFromCar(carBytes, rootCid)` — the inverse:
  *     parse a CAR by streaming its blocks back into an in-memory

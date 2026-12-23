@@ -273,8 +273,8 @@ importers:
         specifier: ^6.1.3
         version: 6.1.3
       filecoin-pin:
-        specifier: ^1.1.1
-        version: 1.3.1(typescript@5.9.3)(zod@4.6.7)
+        specifier: 1.1.1
+        version: 1.1.1(typescript@5.9.3)(zod@4.6.7)
       pino:
         specifier: ^10.3.1
         version: 10.3.1
@@ -3486,9 +3486,9 @@ packages:
     resolution: {integrity: sha512-/rFeCpNJQbhSZjGVwO9RFV3xPqbnERS8MmIQzCtD/zl6gpJuV/bMLuN92oG3F7d8oDEHHRrujSXNUr8fpjntKw==}
     engines: {node: '>=18'}
 
-  commander@15.1.0:
-    resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
-    engines: {node: '>=22.12.0'}
+  commander@14.0.3:
+    resolution: {integrity: sha512-H+y0Jo/T1RZ9qPP4Eh1pkcQcLRglraJaSLoyOtHxu6AapkjWVCy2Sit1QQ4x3Dng8qDlSsZEet7g5Pq06MvTgw==}
+    engines: {node: '>=20'}
 
   commander@2.20.3:
     resolution: {integrity: sha512-GpVkmM8vF2vQUkj2LvZmD35JxeJOLCwJ9cUkugyk2nuhbv3+mJvpLYYt+0+USMxE+oj+ey/lJEnhZw75x/OMcQ==}
@@ -4079,8 +4079,8 @@ packages:
     resolution: {integrity: sha512-ww5Mhre0EE+jmBvOXTmXAbEMuZE7uX4a3+oRCQFNj8w++g3ev913N6tXQz0XTXbueQ5TWQfm6BdaViEHHn8bhA==}
     engines: {node: '>=22'}
 
-  filecoin-pin@1.3.1:
-    resolution: {integrity: sha512-B/ojpeLhBElY3/pnEL6mhjKn716bCycX/YfTz+/EcAHe82PW2VuZNL+9iHeDOv+pAKHq2X+PDsCI9L+kOT1bBA==}
+  filecoin-pin@1.1.1:
+    resolution: {integrity: sha512-OuSzv0P8YUtx3aXfzNO1QwAAVjLJWeGL+92gU+zxzOah1birxst5f2WaBtC/ggWe+XbvPhT3p2zPUvo4m14iZw==}
     hasBin: true
 
   fill-range@7.1.1:
@@ -4794,9 +4794,6 @@ packages:
 
   it-to-buffer@4.0.12:
     resolution: {integrity: sha512-spgKdZMsY2+d8hJbdbUyPdCArXdz0yJUqY3eXOFUzzgdDV0wk/lWIj4u2HGJhF3jLUun5p7nmPCqGzZGA0WVfw==}
-
-  it-to-buffer@5.0.0:
-    resolution: {integrity: sha512-DyinWj+79wxFDQNiPZcmV8Fz2PJFOcM3KRRN4GiZiIdEfxO11cCkrZJMfUMrxryy+rLoNhAfh1bpoVUFHPR6pQ==}
 
   jackspeak@4.2.3:
     resolution: {integrity: sha512-ykkVRwrYvFm1nb2AJfKKYPr0emF6IiXDYUaFx4Zn9ZuIH7MrzEZ3sD5RlqGXNRpHtvUHJyOnCEFxOlNDtGo7wg==}
@@ -11186,7 +11183,7 @@ snapshots:
 
   commander@13.1.0: {}
 
-  commander@15.1.0:
+  commander@14.0.3:
     optional: true
 
   commander@2.20.3:
@@ -11947,7 +11944,7 @@ snapshots:
       - supports-color
     optional: true
 
-  filecoin-pin@1.3.1(typescript@5.9.3)(zod@4.6.7):
+  filecoin-pin@1.1.1(typescript@5.9.3)(zod@4.6.7):
     dependencies:
       '@chainsafe/libp2p-noise': 17.0.0
       '@chainsafe/libp2p-yamux': 8.0.1
@@ -11965,12 +11962,12 @@ snapshots:
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-to-uri': 12.0.0
       '@sentry/node': 10.53.1
-      commander: 15.1.0
+      commander: 14.0.3
       datastore-core: 11.0.4
       fastify: 5.8.5
       interface-blockstore: 7.0.1
       interface-store: 8.0.0
-      it-to-buffer: 5.0.0
+      it-to-buffer: 4.0.12
       libp2p: 3.3.1
       multiformats: 14.0.0
       p-queue: 9.3.0
@@ -12935,11 +12932,6 @@ snapshots:
   it-to-buffer@4.0.12:
     dependencies:
       uint8arrays: 5.1.1
-    optional: true
-
-  it-to-buffer@5.0.0:
-    dependencies:
-      uint8arrays: 6.1.1
     optional: true
 
   jackspeak@4.2.3:
