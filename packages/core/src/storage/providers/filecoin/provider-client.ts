@@ -33,7 +33,7 @@ export interface FilecoinCopySnapshot {
   /**
    * Piece-id within the data set (stringified positive decimal
    * bigint). OMITTED when the underlying driver returned a
-   * sentinel/non-positive value: filecoin-pin's `executeUpload`
+   * sentinel/non-positive value: filecoin-pin's `uploadToSynapse`
    * can return `pieceId === 0n` for copies that have been stored
    * at the SP but not yet confirmed at the data-set, and writing
    * the raw `'0'` into the sidecar would later trip the hint

@@ -15,7 +15,7 @@
  * Sibling helpers split the implementation along three seams:
  *
  *   - `filecoin-pin-vendor.ts` — vendor minimal types +
- *     `loadExecuteUpload` / `loadCarReader` dynamic-import
+ *     `loadUploadToSynapse` / `loadCarReader` dynamic-import
  *     loaders + `noopLogger`. Owns the
  *     `optionalDependencies`-safe vendor boundary.
  *   - `filecoin-pin-timeout.ts` — `makeTimeoutHandle` (cancellable
@@ -41,7 +41,7 @@
  * Why `put`/`get`/`verify` are owned here:
  *   - `put` builds a UnixFS DAG from the input bytes, serialises
  *     to a CAR, and hands the CAR to filecoin-pin's
- *     `executeUpload`. The IPFS root CID is captured and surfaced
+ *     `uploadToSynapse`. The IPFS root CID is captured and surfaced
  *     as the optional Phase 4 `ipfsCid` field — that is the
  *     concrete value-add of the filecoin-pin path over direct
  *     Synapse.
@@ -84,7 +84,7 @@ import {
   type FilecoinPinClientOptions,
 } from './filecoin-pin-mapping.js';
 import { makeTimeoutHandle, type TimeoutHandle } from './filecoin-pin-timeout.js';
-import { loadCarReader, loadExecuteUpload } from './filecoin-pin-vendor.js';
+import { loadCarReader, loadUploadToSynapse, noopLogger } from './filecoin-pin-vendor.js';
 import type { SynapseFilecoinProviderClient } from './synapse-client.js';
 import type {
   FilecoinDeleteInput,
@@ -118,8 +118,10 @@ export class FilecoinPinFilecoinProviderClient implements FilecoinProviderClient
     const timeoutMs = input.timeoutMs ?? this.options.uploadTimeoutMs;
     const aborter = timeoutMs !== undefined && timeoutMs > 0 ? new AbortController() : null;
     const uploadOptions = buildUploadOptions(this.options, input, aborter);
-    const executeUpload = await loadExecuteUpload();
-    const uploadPromise = executeUpload(this.synapse, built.carBytes, built.rootCid, uploadOptions);
+    const uploadToSynapse = await loadUploadToSynapse();
+    const uploadPromise = uploadToSynapse(
+      this.synapse, built.carBytes, built.rootCid, noopLogger(), uploadOptions,
+    );
     const timeoutHandle: TimeoutHandle | null =
       aborter !== null && timeoutMs !== undefined
         ? makeTimeoutHandle(timeoutMs, aborter)

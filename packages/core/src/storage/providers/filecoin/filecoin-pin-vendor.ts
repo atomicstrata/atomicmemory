@@ -9,9 +9,9 @@
  *   - The closed minimal type aliases that mirror just the bits
  *     of the vendor shapes we consume.
  *   - The runtime dynamic-import helpers
- *     (`loadExecuteUpload` / `loadCarReader`).
+ *     (`loadUploadToSynapse` / `loadCarReader`).
  *   - The noop `Logger`-shaped object we hand to
- *     `executeUpload`'s required `logger` option (so we don't
+ *     `uploadToSynapse`'s required `logger` argument (so we don't
  *     pull `pino` into the production type graph).
  *
  * Source-build invariant. The production build path
@@ -46,7 +46,7 @@
 import type { Synapse } from '@filoz/synapse-sdk';
 import type { CID } from 'multiformats/cid';
 
-/** A single SP-side copy result emitted by `executeUpload`. */
+/** A single SP-side copy result emitted by `uploadToSynapse`. */
 export interface MinimalUploadCopy {
   readonly providerId: bigint;
   readonly dataSetId: bigint;
@@ -54,7 +54,7 @@ export interface MinimalUploadCopy {
   readonly role: 'primary' | 'secondary';
 }
 
-/** A single failed-attempt entry emitted by `executeUpload`. */
+/** A single failed-attempt entry emitted by `uploadToSynapse`. */
 export interface MinimalUploadFailure {
   readonly providerId: bigint;
   readonly role: 'primary' | 'secondary';
@@ -62,7 +62,7 @@ export interface MinimalUploadFailure {
   readonly explicit: boolean;
 }
 
-/** The closed subset of `UploadExecutionResult` the driver consumes. */
+/** The closed subset of `SynapseUploadResult` the driver consumes. */
 export interface MinimalUploadResult {
   readonly pieceCid: string;
   readonly copies: ReadonlyArray<MinimalUploadCopy>;
@@ -71,22 +71,21 @@ export interface MinimalUploadResult {
   readonly requestedCopies: number;
 }
 
-/** The closed subset of `UploadExecutionOptions` the driver passes. */
+/** The closed subset of `SynapseUploadOptions` the driver passes. */
 export interface MinimalUploadOptions {
-  readonly logger: unknown;
   readonly copies?: number;
   readonly providerIds?: ReadonlyArray<bigint>;
   readonly metadata?: Record<string, string>;
   readonly pieceMetadata?: Record<string, string>;
   readonly signal?: AbortSignal;
-  readonly ipniValidation?: { readonly enabled: boolean };
 }
 
-/** Local signature of `filecoin-pin/core/upload.executeUpload`. */
-export type ExecuteUploadFn = (
+/** Local signature of `filecoin-pin/core/upload.uploadToSynapse`. */
+export type UploadToSynapseFn = (
   synapse: Synapse,
   carData: Uint8Array,
   rootCid: CID,
+  logger: unknown,
   options: MinimalUploadOptions,
 ) => Promise<MinimalUploadResult>;
 
@@ -102,16 +101,14 @@ const VENDOR_FILECOIN_PIN_UPLOAD = 'filecoin-pin/core/upload' as const;
 const VENDOR_IPLD_CAR = '@ipld/car' as const;
 
 /**
- * Lazy-load `executeUpload` from `filecoin-pin/core/upload`. The
- * package is in `optionalDependencies`; if a synapse-only build
- * was installed via `npm ci --legacy-peer-deps --omit=optional`,
- * this resolution fails only when an operator selects
- * `RAW_STORAGE_FILECOIN_DRIVER=filecoin_pin` — the intended
- * failure mode.
+ * Use the storage primitive directly. In 1.1.1, executeUpload also
+ * posts upload metrics even with IPNI validation disabled. Calling
+ * uploadToSynapse avoids both requests without changing process-wide
+ * telemetry settings for other users of the package.
  */
-export async function loadExecuteUpload(): Promise<ExecuteUploadFn> {
-  const mod = (await import(VENDOR_FILECOIN_PIN_UPLOAD)) as { executeUpload: ExecuteUploadFn };
-  return mod.executeUpload;
+export async function loadUploadToSynapse(): Promise<UploadToSynapseFn> {
+  const mod = (await import(VENDOR_FILECOIN_PIN_UPLOAD)) as { uploadToSynapse: UploadToSynapseFn };
+  return mod.uploadToSynapse;
 }
 
 /** Lazy-load `CarReader.fromBytes` from `@ipld/car`. */
@@ -123,15 +120,8 @@ export async function loadCarReader(carBytes: Uint8Array): Promise<MinimalCarRea
 }
 
 /**
- * Pino-shape silent logger used to satisfy `executeUpload`'s
- * required `logger` option without taking on `pino` as a runtime
- * dep. The `MinimalUploadOptions.logger` field is `unknown` by
- * design so we don't drag pino into the production type graph;
- * the shape below mirrors the closed set of methods filecoin-pin's
- * `executeUpload` actually invokes. If a future filecoin-pin
- * upgrade widens that surface, the runtime call site fails with
- * a clear vendor-side error rather than producing silent test
- * passes against a stale shape.
+ * Silent logger for the methods used by uploadToSynapse. Keep pino
+ * out of the production type graph on synapse-only installs.
  */
 export function noopLogger(): unknown {
   const noop = (): void => undefined;
