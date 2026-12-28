@@ -1,7 +1,7 @@
 /**
  * @file Shared test fixtures for the Phase 5 filecoin-pin driver
  * suite. Extracted so the per-test files stay focused on
- * assertions instead of repeating the same `executeUpload` mock
+ * assertions instead of repeating the same `uploadToSynapse` mock
  * scaffold and the same `Synapse`/delegate stub shape.
  */
 
@@ -16,8 +16,8 @@ export const fakeSynapse = {} as unknown as Synapse;
 export const fakeDelegate = {} as unknown as SynapseFilecoinProviderClient;
 
 /**
- * Canonical-shape `executeUpload` result the tests share. Each
- * call site uses `vi.mocked(executeUpload).mockResolvedValueOnce(uploadResultFixture(...))`
+ * Canonical-shape `uploadToSynapse` result the tests share. Each
+ * call site uses `vi.mocked(uploadToSynapse).mockResolvedValueOnce(uploadResultFixture(...))`
  * and overrides only the fields the test cares about.
  */
 export function uploadResultFixture(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -31,8 +31,6 @@ export function uploadResultFixture(overrides: Record<string, unknown> = {}): Re
     failedAttempts: [],
     complete: true,
     requestedCopies: 2,
-    network: 'calibration',
-    ipniValidated: false,
     ...overrides,
   };
 }

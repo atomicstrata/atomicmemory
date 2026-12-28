@@ -9,7 +9,7 @@
  * `FilecoinPutResult`. The closed set of helpers here:
  *
  *   - `buildCarOrThrow` — sanitised wrapper around `buildCarFromBytes`.
- *   - `buildUploadOptions` — assemble the `executeUpload`
+ *   - `buildUploadOptions` — assemble the `uploadToSynapse`
  *     option bag with explicit conditional spreads so each
  *     field is either present-with-meaning or absent (no
  *     `undefined`-valued slots).
@@ -34,7 +34,6 @@ import type {
   MinimalUploadOptions,
   MinimalUploadResult,
 } from './filecoin-pin-vendor.js';
-import { noopLogger } from './filecoin-pin-vendor.js';
 import type {
   FilecoinCopySnapshot,
   FilecoinFailedAttempt,
@@ -64,13 +63,7 @@ export async function buildCarOrThrow(body: Buffer): Promise<{ carBytes: Buffer;
 }
 
 /**
- * Assemble the option bag we hand to `executeUpload`. The bag is
- * built with explicit conditional spreads so each field is either
- * present-with-meaning or absent — no `undefined`-valued slots
- * that would force the SDK to apply defaults differently from how
- * the direct driver applies them. IPNI announcement validation is
- * always disabled here: `put` returns once the CAR is stored, and
- * the IPNI lookup is a separate network-side concern.
+ * Omit unset options so Synapse applies the same defaults as the direct driver.
  */
 export function buildUploadOptions(
   options: FilecoinPinClientOptions,
@@ -79,13 +72,11 @@ export function buildUploadOptions(
 ): MinimalUploadOptions {
   const providerIds = options.providerIds?.map((id) => BigInt(id));
   return {
-    logger: noopLogger(),
     ...(options.copies !== undefined ? { copies: options.copies } : {}),
     ...(providerIds !== undefined && providerIds.length > 0 ? { providerIds } : {}),
     ...(options.dataSetMetadata !== undefined ? { metadata: options.dataSetMetadata } : {}),
     ...(input.pieceMetadata !== undefined ? { pieceMetadata: { ...input.pieceMetadata } } : {}),
     ...(aborter !== null ? { signal: aborter.signal } : {}),
-    ipniValidation: { enabled: false },
   };
 }
 
@@ -96,7 +87,7 @@ function mapCopies(
     providerId: c.providerId.toString(),
     dataSetId: c.dataSetId.toString(),
     // Only carry a positive bigint as the piece-id hint —
-    // filecoin-pin's `executeUpload` returns `0n` for copies
+    // filecoin-pin's `uploadToSynapse` returns `0n` for copies
     // accepted at the SP but not yet confirmed at the data-set,
     // and persisting `'0'` would trip the hint reader's
     // positive-decimal-bigint validator. Omitting the field
