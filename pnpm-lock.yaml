@@ -78,7 +78,7 @@ importers:
   adapters/mastra:
     dependencies:
       '@atomicmemory/sdk':
-        specifier: ^1.0.2
+        specifier: ^1.1.2
         version: link:../../packages/sdk
     devDependencies:
       '@mastra/core':

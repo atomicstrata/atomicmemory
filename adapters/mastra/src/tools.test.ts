@@ -47,8 +47,9 @@ test('search tool binds scope at factory time (agent cannot rebind)', async () =
   const { client, searchCalls } = makeFakeClient();
   const fixedScope = { user: 'pip', namespace: 'demo' };
   const { searchTool } = createMemoryTools(client, { scope: fixedScope });
+  fixedScope.user = 'changed-after-creation';
   await invokeTool(searchTool, { query: 'q' });
-  assert.deepEqual(searchCalls[0]?.scope, fixedScope);
+  assert.deepEqual(searchCalls[0]?.scope, { user: 'pip', namespace: 'demo' });
 });
 
 test('search tool prefers caller limit over factory defaultLimit', async () => {

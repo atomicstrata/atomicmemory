@@ -12,9 +12,10 @@ test('request tools use the authenticated ID, with saving enabled only by the ap
   assert.deepEqual(alice.map(tool => tool.name), ['memory_search']);
   assert.deepEqual(bob.map(tool => tool.name), ['memory_search', 'memory_ingest']);
   await alice[0]!.invoke({ query: 'tea', userId: 'bob' });
+  assert.deepEqual(ingestCalls, []);
   await bob[1]!.invoke({ content: 'earl grey', userId: 'alice' });
   assert.deepEqual(searchCalls[0]?.scope, { user: 'alice' });
-  assert.deepEqual(ingestCalls[0]?.scope, { user: 'bob' });
+  assert.deepEqual(ingestCalls, [{ mode: 'text', content: 'earl grey', scope: { user: 'bob' } }]);
   for (const userId of ['', ' ', ' project:all', 'x'.repeat(257)]) {
     assert.throws(() => memory.toolsForUser(userId), /valid authenticated user ID/);
   }
