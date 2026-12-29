@@ -1,0 +1,33 @@
+# Copy this file to the repository root before deploying Core on Floo.
+# The Dockerfile build context is the workspace root, so `dockerfile`
+# points at the Core Dockerfile from there.
+
+[app]
+name = "atomicmemory-core"
+# Core authenticates API clients itself with CORE_API_KEY.
+access_mode = "public"
+
+[services.core]
+type = "api"
+path = "packages/core"
+dockerfile = "packages/core/Dockerfile"
+port = 17350
+
+[services.core.env]
+# Injects DATABASE_URL (plus PG*) from the managed Postgres below.
+managed = ["postgres"]
+required = [
+  "PORT",
+  "OPENAI_API_KEY",
+  "CORE_API_KEY",
+  "STORAGE_KEY_HMAC_SECRET",
+  "EMBEDDING_DIMENSIONS",
+  "RAW_STORAGE_DEPLOYMENT_ENV",
+]
+
+[managed.default]
+type = "postgres"
+# Core requires pgvector: its baseline migration runs
+# CREATE EXTENSION IF NOT EXISTS vector (and pgcrypto). The "neon"
+# engine is the Floo Postgres engine with pgvector support.
+engine = "neon"
