@@ -4,7 +4,9 @@ Persistent semantic memory for OpenClaw agents. With an `apiKey` and no
 `apiUrl`, the plugin targets AtomicMemory Cloud (no local Core process). With
 neither set, it falls back to local Core at `http://127.0.0.1:17350`.
 
-The plugin embeds the shared [`@atomicmemory/mcp-server`](../../packages/mcp-server) in-process and registers the same six tools as the other integrations: `memory_search`, `memory_ingest`, `memory_package`, `memory_list`, `entity_profile`, and `entity_attributes`. Requires `@atomicmemory/mcp-server@0.1.6` published on npm before this 0.2.3 plugin.
+The plugin embeds the shared [`@atomicmemory/mcp-server`](../../packages/mcp-server)
+and registers these four tools with OpenClaw — `memory_search`, `memory_ingest`,
+`memory_package`, and `memory_list`.
 
 ## Install
 
