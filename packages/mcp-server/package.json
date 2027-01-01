@@ -1,5 +1,6 @@
 {
   "name": "@atomicmemory/mcp-server",
+  "mcpName": "io.github.atomicstrata/atomicmemory",
   "version": "0.1.6",
   "description": "MCP server exposing AtomicMemory's ingest / search / package tools to any MCP-compatible agent.",
   "type": "module",
